@@ -1,0 +1,113 @@
+<div id="site">
+  <div id="sky">
+    <canvas id="gl" aria-hidden="true"></canvas>
+    <canvas id="ov" aria-hidden="true"></canvas>
+    <div id="still"></div>
+    <div id="bodies" aria-hidden="true"></div>
+    <div id="systems" aria-hidden="true"></div>
+    <div id="drop" aria-hidden="true">Let go to delete<small>It waits in the Recycle Bin</small></div>
+    <svg id="pointer" viewBox="0 0 20 28" aria-hidden="true"><path d="M2 1.5v20.2l4.9-4.5 3.2 7.6 3.7-1.6-3.2-7.4h6.6z" fill="#fff" stroke="#000" stroke-width="1.5" stroke-linejoin="round"/></svg>
+    <div id="win" aria-hidden="true">
+      <div class="side"><!--SIDE--></div>
+      <div class="bar"><b>Overview</b><span>Scanned 4 minutes ago</span><div class="tabs"><i></i><span>Orbit</span><span>Galaxy</span><span>Explorer</span><span>Treemap</span></div><div class="find"><svg class="i"><use href="#search"/></svg>Search everything<em>Ctrl K</em></div></div>
+      <div class="ctl"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg><svg viewBox="0 0 10 10"><path d="M.5.5h9v9h-9z"/></svg><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></div>
+      <div class="read"><span>C: Example</span><b>339 GB<i>used of 476 GB</i></b><em><!--TICKS--></em><p><b>71.1%</b> occupied, <b>138 GB</b> free</p><p><b>1.3 GB</b> waiting in the Recycle Bin</p></div>
+    </div>
+  </div>
+
+  <div id="scroll" tabindex="0" role="region" aria-label="Event Horizon">
+    <section class="ch" id="hero" style="--n:1.4"><div class="pin">
+      <div class="txt" data-on data-keep>
+        <h1>A black hole for your hard drive</h1>
+        <p>Event Horizon is a free storage manager for Windows. Your files, folders and apps orbit as planets. Drag one into the hole and it goes to the Recycle Bin.</p>
+        <div class="go"><a class="btn" href="https://github.com/ShriyansJ/Event-Horizon/releases/latest/download/Event-Horizon-Setup.exe">Download for Windows</a><span>36 MB, Windows 10 or 11</span></div>
+      </div>
+      <div class="cue" data-on="-2 -1 .1 .4">Scroll to fall in<svg class="i"><use href="#down"/></svg></div>
+    </div></section>
+
+    <section class="ch" id="size" style="--n:1.8"><div class="pin">
+      <div class="txt" data-on data-keep>
+        <h2>The bigger the planet, the more space it takes</h2>
+        <p>Your whole drive on one screen. A game of 61 GB is a giant. The little cluster is 412 small things that add up to 18 GB.</p>
+      </div>
+    </div></section>
+
+    <section class="ch" id="age" style="--n:2.5"><div class="pin">
+      <div class="txt" data-on data-keep>
+        <h2>The closer it is, the longer you’ve left it alone</h2>
+        <p>What changed this month circles far out. What you haven’t touched in over two years has drifted to the edge, so that’s where to look first.</p>
+      </div>
+    </div></section>
+
+    <section class="ch" id="drag" style="--n:3.8"><div class="pin">
+      <div class="txt" data-on="-.40 -.06 1.70 1.93" data-keep>
+        <h2>Drag it in</h2>
+        <p>Old laptop.zip, 9.7 GB, untouched for three years. Pick it up, carry it to the hole and let go.</p>
+      </div>
+      <div class="txt" data-on="2.06 2.28 .03e .33e" data-keep>
+        <h2>Now scroll back up. It comes out again.</h2>
+        <p>The app works the same way. What falls in waits in the Recycle Bin, and you can put it back until you empty the bin yourself.</p>
+        <div class="n"><span id="binned">1.3</span><i>GB</i></div><p>in the Recycle Bin</p>
+      </div>
+    </div></section>
+
+    <section class="ch" id="free" style="--n:3.5"><div class="pin">
+      <div class="txt right" data-on data-keep>
+        <h2>Ask for 25 GB</h2>
+        <p>It ticks the safest things that add up to it. You look through the list, and nothing goes until you say yes.</p>
+        <ul id="list"><!--ROWS--></ul>
+        <div class="total"><b><span id="sum">0.0</span><i>GB</i></b><span id="about">selected</span></div>
+      </div>
+    </div></section>
+
+    <section class="ch" id="time" style="--n:3.3"><div class="pin">
+      <div class="txt up" data-on data-keep>
+        <h2>Go back to May</h2>
+        <p>Every scan is remembered. Slide back, and see what grew and what went.</p>
+        <div class="n"><span id="used">339</span><i>GB</i></div><p>used of 476 GB</p>
+      </div>
+      <div class="chart" data-on data-keep>
+        <div class="plot"><svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true"><polygon id="under"/><polyline id="line"/></svg><div id="mark"><span id="when">Now</span></div></div>
+        <div class="ends"><span>29 May</span><span>Now</span></div>
+      </div>
+    </div></section>
+
+    <section class="ch" id="type" style="--n:1.7"><div class="pin">
+      <div class="txt" data-on data-keep>
+        <h2>The same drive, sorted by type</h2>
+        <p>Every kind of file is a galaxy, with one star for every 70 MB.</p>
+      </div>
+    </div></section>
+
+    <section class="ch" id="app" style="--n:3.8"><div class="pin">
+      <div class="head" data-on="-.35 -.05 .05e .45e"><h2>All of this is the app</h2></div>
+      <div id="discs" role="group" aria-label="Colour of the disc" data-on=".90 1.15 .05e .45e"><button style="--c:#f2b06c">Amber</button><button style="--c:#86b6f6">Blue</button><button style="--c:#e6e3de">White</button><button style="--c:#f0705c">Red</button></div>
+    </div></section>
+
+    <section class="ch flow more" id="more" style="height:auto">
+      <h2>What else it does</h2>
+      <ul><!--MORE--></ul>
+    </section>
+
+    <section class="ch flow rules" id="rules" style="height:auto">
+      <h2>It will never</h2>
+      <ul><!--RULES--></ul>
+    </section>
+
+    <section class="ch" id="end" style="--n:2.7"><div class="pin">
+      <div class="in" data-on="1.30 1.62 9 10">
+        <h2>Event Horizon for Windows</h2>
+        <a class="btn" href="https://github.com/ShriyansJ/Event-Horizon/releases/latest/download/Event-Horizon-Setup.exe">Download</a>
+        <p>Version 1.2.0, 36 MB. Free and open source.<br>64-bit Windows 10 or 11, no administrator rights.</p>
+        <p>The installer isn’t signed yet, so Windows may warn that it comes from an unknown publisher.</p>
+        <div class="foot"><a href="https://github.com/ShriyansJ/Event-Horizon">Source code</a><a href="https://github.com/ShriyansJ/Event-Horizon/releases">Release notes</a><a href="https://github.com/ShriyansJ/Event-Horizon/blob/main/LICENSE">MIT licence</a></div>
+      </div>
+    </div></section>
+  </div>
+
+  <header>
+    <a class="brand" href="#hero"><!--LOGO--><span>Event Horizon</span></a>
+    <a class="quiet" href="https://github.com/ShriyansJ/Event-Horizon">GitHub</a>
+    <a class="get" href="https://github.com/ShriyansJ/Event-Horizon/releases/latest/download/Event-Horizon-Setup.exe">Download</a>
+  </header>
+</div>
