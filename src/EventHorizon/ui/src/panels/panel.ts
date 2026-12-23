@@ -1,0 +1,171 @@
+import { CATS, RINGS, type Body, type Bundle, type Detail, type World, ringOf } from '../model';
+import { S, card, letter } from '../state';
+import { ago, amount, color, count, date, dateAgo, esc, escPath, exact, figure, percent, plural, say, since, untouched, shorten } from '../format';
+import { icon, markOf } from '../icons';
+import { $ } from '../space/stage';
+import { besidePanel, nameOf } from './chrome';
+
+/* The panel at the right: one page for each section, and one for whatever is selected. */
+
+type Page = [body: string, foot?: string];
+const total = (l: World[]) => l.reduce((s, w) => s + w.bytes, 0);
+const share = (v: number, most: number, c: string) => `<span class="share"><i style="width:${v > 0 ? Math.max(1, Math.min(100, v / Math.max(1, most) * 100)) : 0}%;background:${c}"></i></span>`;
+const row = (w: World, sub: string, extra = '') => `<button class="row" data-do="pick" data-key="${esc(w.key)}">${markOf(w)}<div>${esc(w.name)}<small>${sub}</small></div>${amount(w.bytes)}${extra}</button>`;
+
+/** Lists that were opened with "Show all". */
+const open = new Set<string>();
+export const expand = (id: string) => { open.add(id); drawPanel(); };
+const FEW = 6;
+function some(id: string, items: World[], draw: (w: World) => string, few = FEW) {
+  const all = open.has(S.drive + id) || items.length <= few + 1;
+  return (all ? items : items.slice(0, few)).map(draw).join('') + (all ? '' : `<button class="more" data-do="expand" data-arg="${esc(S.drive + id)}">Show all ${count(items.length)}</button>`);
+}
+
+/* ---------- sections ---------- */
+
+const note = (w: World) => [w.note, untouched(w.days)].filter(Boolean).map(s => esc(s!)).join('. ');
+const tick = (w: World, sub: string, off = false, name = esc(w.name)) => `<label class="row ${off ? 'off' : ''}" data-key="${esc(w.key)}"><input type="checkbox" data-tick="${esc(w.key)}" ${S.pick.has(w.key) ? 'checked' : ''} ${off ? 'disabled' : ''}><div title="${esc(w.key)}">${name}<small>${sub}</small></div>${amount(w.bytes)}</label>`;
+const ORDER: Record<string, string> = { temp: '#8d919c', cache: '#93aab6', logs: '#7f8794', dup: '#c08468', downloads: '#e0a066', unpacked: '#d6ab84', installers: '#b4bec9', packages: '#86aee6', old: '#dcc08a' };
+
+function bundle(b: Bundle): string {
+  const all = b.items.every(w => S.pick.has(w.key)), picks = b.act === 'recycle';
+  const button = picks && b.items.length > 1 ? `<button data-do="all" data-arg="${esc(b.id)}">${all ? 'Clear' : 'Select all'}</button>` : b.act === 'windows' ? '<button data-do="cleanup" title="Opens Storage in Windows Settings">Open cleanup</button>' : '';
+  return `<div class="grp"><h3><span>${esc(b.title)} ${amount(b.bytes, 'mt')}</span>${button}</h3><p>${text(b)}</p>${some(b.id, b.items, w => picks ? tick(w, note(w)) : row(w, note(w)))}</div>`;
+}
+/** Says exactly what was found, with the real figures. */
+function text(b: Bundle) {
+  if (b.id === 'downloads') return `Your Downloads folder contains ${say(b.bytes)} of files that haven’t been modified in 6 months.`;
+  if (b.id === 'old') return `${plural(b.count, 'item')} of your own on ${letter()} ${b.count === 1 ? 'has' : 'have'} not changed in over two years. Look before you choose.`;
+  return esc(b.text);
+}
+function cleanup(): Page {
+  const d = S.data!, act = d.bundles.filter(b => b.act === 'recycle'), other = d.bundles.filter(b => b.act !== 'recycle'), sel = [...S.pick.values()], c = card(), sum = total(sel), well = S.sec === 'well';
+  if (!d.bundles.length) return [`<h2>${well ? 'Nothing left to recover' : 'Temporary files'}</h2><p>${well ? 'New suggestions appear here after the next scan.' : 'Nothing left to clear.'}</p>`];
+  const bar = act.length > 1 ? `<div class="split" aria-hidden="true">${act.map(b => `<i style="flex:${b.bytes};background:${ORDER[b.id] ?? '#8d919c'}"></i>`).join('')}</div>` : '';
+  const head = act.length ? `<span class="hero a">${figure(d.bytes)}</span><h2>${well ? 'could be recovered' : 'of temporary files'}</h2>${bar}<p>${well ? `Nothing is selected for you. Choose what goes, and watch the ruler for the effect.${d.compared ? '' : ' Identical files are still being looked for.'}` : 'Left behind by programs and installers. Nothing is selected for you.'}</p>` : `<h2>${well ? 'Nothing to delete' : 'Temporary files'}</h2><p>A few things are worth a look all the same.</p>`;
+  return [head + [...act, ...other].map(bundle).join(''), act.length ? `<span class="seg">${sel.length ? `<b>${count(sel.length)} selected</b><br>${c ? `${letter()} would drop to ${percent(c.total - c.free - sum, c.total)}%` : ''}` : 'Nothing selected'}</span><button class="btn" data-do="review" ${sel.length ? '' : 'disabled'}>${sel.length ? `Review ${say(sum)}…` : 'Review'}</button>` : ''];
+}
+
+const PAGES: Partial<Record<typeof S.sec, () => Page>> = {
+  storage() {
+    const c = card();
+    if (!c) return ['<h2>My Storage</h2>'];
+    const used = c.total - c.free, hidden = Math.max(0, used - c.read), most = Math.max(...c.byCategory, hidden);
+    return [`<h2>My Storage</h2><p>Pick a drive to see its files in orbit, or a category to leave only that in view.</p>` + S.drives.map(d => {
+      const on = d.root === S.drive, u = d.total - d.free, k = on ? '#f2b06c' : '#8d8d92';
+      return `<button class="row ${on ? 'on' : ''}" data-do="${on ? '' : 'drive'}" data-arg="${esc(d.root)}" aria-pressed="${on}">${icon('storage', k)}<div>${letter(d.root)} ${esc(d.label)}</div><span class="m">${say(u)}<i>of ${say(d.total)}</i></span><small class="under">${percent(u, d.total)}% occupied${d.scannedUtc ? `, scanned ${since(d.scannedUtc)}` : ', not scanned yet'}</small>${share(u, d.total, k)}</button>`;
+    }).join('') + (c.scannedUtc ? `<div class="grp"><h3>What is on ${letter()}</h3><p>${plural(c.files, 'file')} in ${plural(c.folders, 'folder')}.${c.partial ? ' The scan was stopped early, so this is only part of it.' : ''}</p></div>` + CATS.map((k, i) => `<button class="row ${S.cat === i ? 'on' : ''}" data-do="category" data-arg="${i}" aria-pressed="${S.cat === i}">${icon(k.key, k.color)}<div>${k.name}${S.cat === i ? '<small>Showing only these. Choose again for everything</small>' : ''}</div>${amount(c.byCategory[i])}${share(c.byCategory[i], most, k.color)}</button>`).join('')
+      + (hidden > used * .004 && !c.partial ? `<div class="row">${icon('info', '#8d8d92')}<div>Kept private by Windows<small>${c.denied ? `${plural(c.denied, 'folder')} that no app may read, such as restore points, and the drive’s own records` : 'The drive’s own records'}</small></div>${amount(hidden)}${share(hidden, most, '#5c5f68')}</div>` : '') : '')];
+  },
+  large() {
+    const d = S.data!, c = card();
+    return [`<h2>Large files</h2><p>${d.count ? `${plural(d.count, 'file')} over 1 GB hold${d.count === 1 ? 's' : ''} ${say(d.bytes)}, which is ${percent(d.bytes, c?.read ?? 1, 0)}% of everything that was scanned on ${letter()}.` : `No single file on ${letter()} is larger than 1 GB. These are the largest.`}</p>` + d.rows.map(w => row(w, `${escPath(w.in)}<br>${untouched(w.days)}`, share(w.bytes, d.rows[0].bytes, color(w)))).join('')];
+  },
+  apps() {
+    const d = S.data!, own = d.rows.filter(w => w.lock === 'program'), data = d.rows.filter(w => w.lock !== 'program');
+    const list = (id: string, l: World[]) => some(id, l, w => row(w, `${w.note && w.note !== 'Windows' ? esc(w.note) + '. ' : ''}${untouched(w.days)}`, share(w.bytes, d.rows[0].bytes, color(w))), 12);
+    return [`<span class="hero">${figure(d.bytes)}</span><h2>of applications</h2><p>Installed programs and the data they keep. Games are counted on their own.</p>${own.length ? `<div class="grp"><h3><span>Installed ${amount(total(own), 'mt')}</span></h3><p>Removing one starts its own uninstaller.</p>${list('own', own)}</div>` : ''}${data.length ? `<div class="grp"><h3><span>Kept by programs ${amount(total(data), 'mt')}</span></h3><p>Settings, downloads and saved data. Look before you choose.</p>${list('data', data)}</div>` : ''}`];
+  },
+  dup() {
+    const d = S.data!, sel = [...S.pick.values()];
+    if (!d.bundles.length) return [`<h2>Duplicate files</h2><p>${d.compared ? `No identical files over 1 MB among your own files on ${letter()}.` : S.settings.findDuplicates ? 'Your files are being compared. This can take a minute the first time.' : 'Looking for duplicates is turned off in Settings.'}</p>`];
+    const spare = d.bundles.flatMap(b => b.items.slice(1)).filter(w => !w.lock);
+    // copies share a name, so the folder each is in goes first
+    const group = (b: Bundle) => `<div class="grp"><h3><span>${esc(b.title)}</span>${amount(b.items[0].bytes, 'mt')}</h3>${b.items.map((w, i) => tick(w, [i === 0 ? 'Oldest copy' : '', w.name === b.title ? '' : esc(w.name), w.lock ? 'Belongs to a program' : untouched(w.days)].filter(Boolean).join('. '), !!w.lock, escPath(shorten(w.in)))).join('')}</div>`;
+    const many = open.has(S.drive + 'dups') ? d.bundles : d.bundles.slice(0, 12);
+    return [`<span class="hero a">${figure(d.bytes)}</span><h2>held by copies</h2><p>${plural(d.count, 'file')} ${d.count === 1 ? 'exists' : 'exist'} more than once. They match byte for byte, so one of each is enough. Tick the ones to remove.</p><button class="act" data-do="spare">${icon('check')}${spare.every(w => S.pick.has(w.key)) ? 'Clear the selection' : 'Select every copy except the oldest'}</button>` + many.map(group).join('') + (many.length < d.bundles.length ? `<button class="more" data-do="expand" data-arg="${esc(S.drive + 'dups')}">Show all ${count(d.bundles.length)}</button>` : ''),
+      `<span class="seg">${sel.length ? `<b>${count(sel.length)} selected</b><br>One of each stays` : 'Nothing selected'}</span><button class="btn" data-do="review" ${sel.length ? '' : 'disabled'}>${sel.length ? `Review ${say(total(sel))}…` : 'Review'}</button>`];
+  },
+  temp: () => cleanup(),
+  well: () => cleanup(),
+  bin() {
+    const d = S.data!;
+    if (!d.rows.length) return ['<h2>Recently deleted</h2><p>The Recycle Bin is empty. Files you delete are held here, in the closest orbit, until you empty it.</p>'];
+    return [`<h2>Recently deleted</h2><p>These wait in the Windows Recycle Bin. They still take up space on ${letter()} until you empty it, and you can restore any of them before that.</p>` + d.rows.map(w => `<div class="row" data-key="${esc(w.key)}">${markOf(w)}<div>${esc(w.name)}<small>From ${escPath(w.in)}<br>${w.days <= 0 ? 'Deleted today' : w.days === 1 ? 'Deleted yesterday' : `Deleted ${ago(w.days)} ago`}</small></div>${amount(w.bytes)}<button class="do" data-do="restore" data-key="${esc(w.key)}">Restore</button></div>`).join('') + (d.count > d.rows.length ? `<p class="mt">and ${count(d.count - d.rows.length)} more</p>` : ''),
+      `<span class="seg">${amount(S.facts?.bin ?? d.bytes)} in the bin</span><button class="btn gh" data-do="empty">Empty Recycle Bin…</button>`];
+  },
+  settings() {
+    const s = S.settings, item = (k: string, on: boolean, name: string, say: string) => `<label class="row set"><div>${name}<small>${say}</small></div><input class="switch" type="checkbox" data-set="${k}" ${on ? 'checked' : ''}></label>`;
+    return ['<h2>Settings</h2>' + item('startWithWindows', s.startWithWindows, 'Start with Windows', s.startWithWindows ? 'On, so the app opens when this PC starts' : 'Off, so the app only opens when you open it')
+      + item('motion', s.motion, 'Orbital motion', 'Turn off to hold every planet still') + item('dim', s.dim, 'Dim the disc', 'Lower brightness for long sessions') + item('showHidden', s.showHidden, 'Show hidden files', 'Things Windows hides, such as the page file') + item('explorerUnits', s.explorerUnits, 'Match File Explorer', 'Count 1 GB as 1,073,741,824 bytes, so figures agree with Windows')
+      + `<div class="grp"><h3>Scanning</h3><p>Only names, sizes and dates are read. Nothing leaves this PC.</p></div>` + item('findDuplicates', s.findDuplicates, 'Look for identical files', 'Compares your own files over 1 MB after a scan')
+      + `<div class="row set"><div>Never scan${s.skip.length ? '' : '<small>No folders are left out</small>'}</div><button class="mt" data-do="addSkip">Add a folder…</button></div>${s.skip.map(f => `<div class="row">${icon('folder')}<div>${escPath(f)}</div><button class="mt" data-do="removeSkip" data-arg="${esc(f)}">Remove</button></div>`).join('')}`
+      + S.drives.map(d => `<div class="row set"><div>${letter(d.root)} ${esc(d.label)}<small>${d.scannedUtc ? `${plural(d.files, 'file')}, scanned ${since(d.scannedUtc)}` : 'Not scanned yet'}</small></div><button class="mt" data-do="scan" data-arg="${esc(d.root)}">Scan now</button></div>`).join('')
+      + `<div class="grp"><h3>Event Horizon ${esc(S.version)}</h3><p>Deleting always goes through the Windows Recycle Bin. Windows’ own files and installed programs cannot be deleted from here.</p></div>`];
+  },
+  search() {
+    const d = S.data!, f = S.found, chips = f?.chips.length ? `<div class="chips" style="padding:0 0 14px">${f.chips.map(c => `<button class="chip" data-do="unchip" data-arg="${esc(c.said)}" title="Search for these words instead">${esc(c.label)}${icon('close')}</button>`).join('')}</div>` : '';
+    return [`<h2>${esc(S.query)}</h2>${chips}<p>${d.count ? `${plural(d.count, 'match', 'matches')}, ${say(d.bytes)} together.${d.count > d.rows.length ? ` These are the best ${count(d.rows.length)}.` : ''}` : 'Nothing matches.'}</p>` + d.rows.map(w => row(w, `${escPath(w.in)}<br>${untouched(w.days)}`)).join('')];
+  },
+};
+
+/* ---------- the selected planet ---------- */
+
+const ages = [...RINGS].reverse();
+function detail(b: Body, d: Detail | null): Page {
+  const w = d?.world ?? b.w, c = card(), all = c ? c.read || c.total - c.free : 1, several = w.key.startsWith('~'), src = (kind: string) => `${kind}?p=${encodeURIComponent(w.key)}`;
+  let look = '';
+  if (d?.preview && !d.missing) {
+    if (d.preview === 'text') look = d.text ? `<div class="look"><pre>${esc(d.text)}</pre></div>` : '';
+    else if (d.preview === 'audio') look = `<div class="look"><audio controls preload="none" src="${src('media')}"></audio></div>`;
+    else if (d.preview === 'video') look = `<div class="look wait"><video controls preload="none" poster="${src('thumb')}" src="${src('media')}"></video></div>`;
+    else look = `<button class="look wait" ${d.preview === 'image' ? `data-do="enlarge" data-arg="${src('media')}"` : 'data-do=""'} aria-label="Preview"><img alt="" src="${src('thumb')}" ${d.preview === 'image' ? `data-else="${src('media')}"` : ''}></button>`;
+  }
+  const verdict = d?.verdict ? `<div class="verdict ${d.verdict.level}"><b>${esc(d.verdict.title)}</b><span>${esc(d.verdict.text)}</span></div>` : '';
+  const kind = several ? plural(w.files, 'item') : d ? w.folder ? `Folder with ${plural(w.files, 'file')}` : d.kind : w.folder ? 'Folder' : CATS[w.cat].name;
+  const inside = d?.contents.length ? `<div class="grp" style="margin-bottom:18px"><h3>${several ? 'What it covers' : 'Contents'}${several ? '' : `<button data-do="enter">Look inside</button>`}</h3>${d.contents.map(k => `<button class="row" data-do="inside" data-key="${esc(k.key)}">${markOf(k)}<div>${esc(k.name)}</div>${amount(k.bytes)}${share(k.bytes, w.bytes, color(k))}</button>`).join('')}${d.inside > d.contents.length ? `<p class="mt" style="margin:6px 0 0 31px">and ${count(d.inside - d.contents.length)} more</p>` : ''}</div>` : '';
+  const act = (name: string, i: string, label: string, more = '', cls = '') => `<button class="act ${cls}" data-do="${name}">${icon(i)}${label}${more}</button>`;
+  const acts = several ? act('folder', 'folder', 'Show in File Explorer') + act('delete', 'bin', 'Delete…', '<kbd>Del</kbd>', 'del')
+    : (w.folder ? act('enter', 'enter', 'Look inside', '<kbd>Double-click</kbd>') : act('open', 'open', 'Open')) + act('reveal', 'folder', 'Show in File Explorer') + act('parent', 'overview', 'Go to the folder it is in') + (d && d.guard !== 'no' ? act('move', 'move', 'Move to…') : '') + act('properties', 'info', 'Properties')
+      + (d?.uninstall ? act('uninstall', 'bin', 'Uninstall…', '', 'del') : d && d.guard !== 'no' ? act('delete', 'bin', 'Delete…', '<kbd>Del</kbd>', 'del') : '');
+  const at = ringOf(w.days);
+  // a copied file keeps the date it was last written, which can be older than the copy itself
+  const days = !w.folder && d?.modifiedUtc ? Math.max(0, Math.floor((Date.now() - Date.parse(d.modifiedUtc)) / 864e5)) : w.days;
+  const changed = `${!w.folder && d?.modifiedUtc ? date(d.modifiedUtc) : dateAgo(w.days)}, ${days <= 0 ? 'today' : `${ago(days)} ago`}`;
+  return [`<h2>${esc(w.name)}</h2><p style="margin-bottom:16px">${esc(kind)}${w.file && w.file !== w.name && !several ? `, <span class="m">${esc(w.file)}</span>` : ''}</p><span class="hero">${figure(w.bytes)}</span>
+    <div class="fine">${d ? `<span class="m">${exact(several ? w.bytes : d.length)}</span>, ` : ''}${w.bytes / all < .0001 ? 'less than 0.01' : percent(w.bytes, all, w.bytes / all < .001 ? 2 : 1)}% of what is on ${letter(w.key.startsWith('~') ? S.drive : w.key)}${w.online ? '<br>Kept in OneDrive and takes almost no space here' : ''}</div>
+    ${look}${verdict}
+    <div class="age" aria-label="${esc(untouched(w.days))}">${['This month', 'This year', '1–2 years', '2+ years'].map((t, i) => `<span class="${ages[i] === RINGS[at] ? 'on' : ''}">${t}</span>`).join('')}</div>
+    <dl><dt>${w.folder ? 'Changed' : 'Modified'}</dt><dd>${changed}</dd>${d?.createdUtc ? `<dt>Created</dt><dd>${date(d.createdUtc)}</dd>` : ''}<dt>Location</dt><dd class="path">${escPath(w.in)}</dd>${d?.copies.length ? `<dt>Also in</dt><dd class="path">${d.copies.map(p => escPath(p.replace(/\\[^\\]+$/, ''))).join('<br>')}</dd>` : ''}</dl>
+    ${inside}<div class="acts">${acts}</div>`];
+}
+
+let was = '', before = '';
+export function drawPanel() {
+  const ready = S.data && (S.sec === 'storage' || S.sec === 'settings' || S.data.section === S.sec);
+  const page = S.sel ? detail(S.sel, S.detail) : S.view === 'orbit' && !S.folder && !S.skip.length && PAGES[S.sec] ? ready ? PAGES[S.sec]!() : undefined : null;
+  if (page === undefined) return; // still on its way: the old page stays until it is there
+  const p = $('#panel');
+  p.classList.toggle('on', !!page);
+  if (page) {
+    const pin = $('#pin'), key = S.sel ? 'd' + S.sel.id : S.sec + S.drive, html = page[0], y = pin.scrollTop;
+    // the same page again keeps its place, and a film that is playing goes on playing
+    if (html !== before || key !== was) {
+      pin.innerHTML = html;
+      pin.scrollTop = key === was ? y : 0;
+    }
+    was = key; before = html;
+    $('#phead').innerHTML = S.sel ? `${esc(S.sel.w.name)} ${amount(S.sel.w.bytes, 'mt')}` : esc(S.sec === 'search' ? S.query : nameOf(S.sec));
+    atTop();
+    $('#pfoot').className = page[1] ? 'foot' : '';
+    $('#pfoot').innerHTML = page[1] ?? '';
+  }
+  besidePanel();
+}
+
+const atTop = () => $('#panel').classList.toggle('down', $('#pin').scrollTop > 34);
+$('#pin').addEventListener('scroll', atTop, { passive: true });
+
+/** Everything the panel lists, to find what a click was on. */
+export function listed(key: string): World | undefined {
+  const d = S.data;
+  return S.detail?.contents.find(w => w.key === key) ?? d?.rows.find(w => w.key === key) ?? d?.bundles.flatMap(b => b.items).find(w => w.key === key) ?? d?.worlds.find(w => w.key === key);
+}
+
+// a picture that Windows cannot make small is shown as it is, and one that cannot be shown at all leaves no hole
+$('#pin').addEventListener('error', e => {
+  const t = e.target as HTMLElement;
+  if (t instanceof HTMLImageElement) { const other = t.dataset.else; if (other) { delete t.dataset.else; t.src = other; } else t.closest('.look')?.remove(); }
+  else if (t instanceof HTMLVideoElement) t.closest('.look')!.innerHTML = '<p class="mt" style="margin:18px">This film can’t be played here. Open plays it in your usual app.</p>';
+}, true);
+$('#pin').addEventListener('load', e => { (e.target as HTMLElement).closest?.('.look')?.classList.remove('wait'); }, true);

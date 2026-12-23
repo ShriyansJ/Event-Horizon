@@ -1,0 +1,66 @@
+using EventHorizon.Core.Advice;
+using EventHorizon.Core.Search;
+using EventHorizon.Core.Worlds;
+
+namespace EventHorizon.Core;
+
+/* What the library answers with. Each of these goes to the interface as JSON. */
+
+/// <summary>One drive as Windows and the last scan describe it.</summary>
+/// <param name="Read">Bytes the scan could account for. The rest of what is used is in folders Windows keeps to itself.</param>
+public sealed record DriveCard(string Root, string Label, long Total, long Free, bool System, bool Removable, DateTime? ScannedUtc, bool Partial, long Denied, long Read, long Files, long Folders, long[] ByCategory);
+
+public sealed record Crumb(string Name, string Path);
+
+/// <summary>A heading with items under it: a set of identical files, or one kind of suggestion.</summary>
+/// <param name="Act"><c>recycle</c>, <c>uninstall</c>, <c>move</c>, <c>windows</c> or <c>copies</c>.</param>
+public sealed record Bundle(string Id, string Title, string Text, string Act, long Bytes, int Count, IReadOnlyList<World> Items);
+
+/// <summary>Everything one screen needs: what is in orbit, and what the panel beside it lists.</summary>
+public sealed record View(string Drive, string Section, string Key, IReadOnlyList<World> Worlds)
+{
+    public long Bytes { get; init; }
+    public long Count { get; init; }
+    public IReadOnlyList<World> Bin { get; init; } = [];
+    public IReadOnlyList<World> Rows { get; init; } = [];
+    public IReadOnlyList<Bundle> Bundles { get; init; } = [];
+    public IReadOnlyList<Crumb> Crumbs { get; init; } = [];
+    public IReadOnlyList<string[]> Links { get; init; } = [];
+    /// <summary>False until the drives have been searched for duplicates once.</summary>
+    public bool Compared { get; init; }
+}
+
+/// <summary>The figures beside the sections in the sidebar.</summary>
+public sealed record Facts(string Drive, int Large, long Apps, long Copies, long Temporary, long Bin, int BinCount, long Well, bool Compared);
+
+/// <summary>A part of the treemap: one category, its largest items, and how much more there is of it.</summary>
+public sealed record MapPart(int Cat, long Bytes, IReadOnlyList<World> Items);
+
+public sealed record Detail(World World, string Kind)
+{
+    /// <summary>Bytes in the file, or in all the files of a folder, as opposed to the space they take on disk.</summary>
+    public long Length { get; init; }
+    public long Folders { get; init; }
+    public DateTime? CreatedUtc { get; init; }
+    public DateTime? ModifiedUtc { get; init; }
+    public Verdict? Verdict { get; init; }
+    /// <summary><c>free</c>, <c>ask</c> or <c>no</c>.</summary>
+    public string Guard { get; init; } = "free";
+    public string GuardText { get; init; } = "";
+    /// <summary><c>image</c>, <c>video</c>, <c>audio</c>, <c>thumb</c> or <c>text</c>.</summary>
+    public string? Preview { get; init; }
+    public string? Text { get; init; }
+    public IReadOnlyList<World> Contents { get; init; } = [];
+    public int Inside { get; init; }
+    public string? Uninstall { get; init; }
+    public IReadOnlyList<string> Copies { get; init; } = [];
+    public bool Missing { get; init; }
+}
+
+public sealed record Listing(string Path, IReadOnlyList<Crumb> Crumbs, int Count, long Bytes, long Largest, int From, IReadOnlyList<World> Rows);
+
+public sealed record Answers(IReadOnlyList<Chip> Chips, long Count, long Bytes, IReadOnlyList<World> Hits);
+
+/// <summary>How a request to change files went.</summary>
+/// <param name="Bytes">How much moved.</param>
+public sealed record Done(string Outcome, string Text, IReadOnlyList<string> Gone, long Bytes);

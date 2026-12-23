@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Event Horizon</title>
+  <link rel="icon" href="data:,">
+<link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app" class="intro">
+  <div id="side">
+    <div id="brand"><svg viewBox="0 0 20 20" aria-hidden="true"><g transform="rotate(-14 10 10)"><circle cx="10" cy="9.7" r="4.9" fill="none" stroke="#f2b06c" stroke-width="1.25"/><path d="M.6 10.6Q10 9.1 19.4 10.6Q10 13.2 .6 10.6Z" fill="#ffd6a3" stroke="#000" stroke-width=".9" paint-order="stroke"/></g></svg><span>Event Horizon</span></div>
+    <nav id="nav" aria-label="Sections"><i id="mark"></i></nav>
+  </div>
+  <div id="stage">
+    <canvas id="gl" aria-label="A black hole with a glowing disc, orbited by planets that stand for your files"></canvas>
+    <canvas id="ov" aria-hidden="true"></canvas>
+    <div id="bodies"></div>
+    <div id="systems"></div>
+    <div id="flat" hidden></div>
+    <div id="empty" hidden></div>
+    <div id="read"></div>
+    <div id="ctl">
+      <button data-do="zoom" data-arg="1.25" aria-label="Zoom out"><svg class="i"><use href="#minus"/></svg></button>
+      <button data-do="zoom" data-arg="0" aria-label="Reset the view"><svg class="i"><use href="#reset"/></svg></button>
+      <button data-do="zoom" data-arg="0.8" aria-label="Zoom in"><svg class="i"><use href="#plus"/></svg></button>
+    </div>
+    <div id="tip"></div>
+    <div id="drop" aria-hidden="true"></div>
+    <aside id="panel" aria-label="Details">
+      <button id="x" data-do="back" aria-label="Close panel"><svg class="i"><use href="#close"/></svg></button>
+      <div id="phead" aria-hidden="true"></div>
+      <div id="pin"></div>
+      <div id="pfoot"></div>
+    </aside>
+    <div id="top">
+      <div id="crumb"></div>
+      <div id="scan"></div>
+      <div id="views" role="group" aria-label="View"></div>
+      <div id="find"><svg class="i" aria-hidden="true"><use href="#search"/></svg><input id="q" type="text" placeholder="Search everything" aria-label="Search every file" autocomplete="off" spellcheck="false"><kbd>Ctrl K</kbd><div id="hits" hidden></div></div>
+    </div>
+    <div id="win">
+      <button data-do="window" data-arg="minimize" aria-label="Minimise" tabindex="-1"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg></button>
+      <button data-do="window" data-arg="maximize" aria-label="Maximise" tabindex="-1"><svg viewBox="0 0 10 10"><path class="one" d="M.5.5h9v9h-9z"/><path class="two" d="M.5 2.5h7v7h-7zM2.5 2.5V.5h7v7H7.5"/></svg></button>
+      <button data-do="window" data-arg="close" class="end" aria-label="Close" tabindex="-1"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
+    </div>
+    <div id="toast" role="status"></div>
+    <div id="ask" hidden></div>
+  </div>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

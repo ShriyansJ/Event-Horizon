@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyTitle>Event Horizon</AssemblyTitle>
+    <Description>See what fills your drives, as a black hole with your files in orbit.</Description>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <!-- the scanner is this same program, started again: it must be up in a moment -->
+    <TieredPGO>true</TieredPGO>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <ProjectReference Include="..\EventHorizon.Core\EventHorizon.Core.csproj" />
+  </ItemGroup>
+
+  <!-- the interface: TypeScript in ui\src, bundled into ui\dist and carried inside the program -->
+  <ItemGroup>
+    <UiSource Include="ui\src\**;ui\*.json;ui\build.mjs" />
+    <None Remove="ui\node_modules\**;ui\dist\**" />
+  </ItemGroup>
+  <Target Name="BuildInterface" BeforeTargets="BeforeBuild" Inputs="@(UiSource)" Outputs="ui\dist\app.js">
+    <Exec Command="npm ci --no-audit --no-fund" WorkingDirectory="ui" Condition="!Exists('ui\node_modules')" />
+    <Exec Command="npm run --silent build" WorkingDirectory="ui" />
+  </Target>
+  <Target Name="CarryInterface" BeforeTargets="BeforeBuild" DependsOnTargets="BuildInterface">
+    <ItemGroup>
+      <UiFile Include="ui\dist\**" />
+      <EmbeddedResource Include="@(UiFile)" WithCulture="false" LogicalName="ui/%(UiFile.RecursiveDir)%(UiFile.Filename)%(UiFile.Extension)" />
+    </ItemGroup>
+  </Target>
+  <!-- the WebView2 package brings its WPF half along, which this program does not use -->
+  <Target Name="DropWpf" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+</Project>

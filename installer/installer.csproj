@@ -1,0 +1,22 @@
+<!--
+  dotnet build installer
+  Makes dist\app, which runs on any 64-bit Windows 10 or 11 PC without installing anything else, and dist\Event Horizon Setup.exe.
+-->
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <Dist>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\dist'))</Dist>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageDownload Include="Tools.InnoSetup" Version="[7.1.1]" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <Target Name="Build">
+    <RemoveDir Directories="$(Dist)\app" />
+    <Exec Command="dotnet publish ..\src\EventHorizon -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -p:DebugType=none -o &quot;$(Dist)\app&quot; --nologo -v q" WorkingDirectory="$(MSBuildThisFileDirectory)" />
+    <Copy SourceFiles="..\src\EventHorizon\ui\dist\fonts-license.txt" DestinationFolder="$(Dist)\app" />
+    <Exec Command="&quot;$(NuGetPackageRoot)tools.innosetup\7.1.1\tools\ISCC.exe&quot; /Q &quot;/DVersion=$(Version)&quot; &quot;/O$(Dist)&quot; EventHorizon.iss" WorkingDirectory="$(MSBuildThisFileDirectory)" />
+    <Message Importance="high" Text="$(Dist)\Event Horizon Setup.exe" />
+  </Target>
+</Project>
