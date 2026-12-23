@@ -108,6 +108,7 @@ async function searchView(): Promise<View> {
 }
 
 let busy = 0, missed = false;
+export const isBusy = () => busy > 0;
 /** While files are being changed the picture waits for the result, so that nothing flickers back and forth. */
 export async function whileBusy<T>(f: () => Promise<T>): Promise<T> {
   busy++;

@@ -3,6 +3,7 @@ import { call, on } from './bridge';
 import type { DriveCard, Settings, World } from './model';
 import { S, letter } from './state';
 import { esc } from './format';
+import { isOut, welcome } from './update';
 import { $, V, cam, live } from './space/stage';
 import { gpu } from './space/gpu';
 import { fitWindow, pace, skipIntro, start, ticks } from './space/loop';
@@ -18,7 +19,7 @@ import './input';
 
 /* Where it all starts. */
 
-interface Start { settings: Settings; drives: DriveCard[]; drive?: string; version: string; newest?: string; tips: boolean }
+interface Start { settings: Settings; drives: DriveCard[]; drive?: string; version: string; newest?: string; installed: boolean; tips: boolean }
 
 /** A quiet look at the drives when the app opens, unless that has just been done. */
 const STALE_MINUTES = 10;
@@ -48,11 +49,11 @@ async function newer() {
   const { newest } = await call<{ newest?: string }>('update');
   S.newest = newest ?? '';
   drawChrome();
-  if (!newest || localStorage.getItem('told') === newest) return;
+  if (!newest || S.fetch || localStorage.getItem('told') === newest) return;
   // one thing at a time: the first tips come before any news
   if (S.tips) { setTimeout(() => void newer().catch(() => { /* no news is not a problem */ }), 5000); return; }
   localStorage.setItem('told', newest);
-  toast(`Event Horizon ${esc(newest)} is out.<button data-do="getUpdate">See what’s new</button>`, 12000);
+  toast(isOut(newest), 15000);
 }
 setInterval(() => void newer(), 3_600_000);
 
@@ -66,6 +67,7 @@ async function open() {
   S.drives = s.drives;
   S.version = s.version;
   S.newest = s.newest ?? '';
+  S.installed = s.installed;
   if (s.tips) startTips();
   S.drive = s.drives.find(d => d.root === s.drive)?.root ?? s.drives.find(d => d.system)?.root ?? s.drives[0]?.root ?? '';
   fitWindow();
@@ -74,6 +76,7 @@ async function open() {
   await begin();
   start();
   void facts();
+  setTimeout(welcome, 2600);
   setTimeout(() => void newer().catch(() => { /* no news is not a problem */ }), 7000);
   // what the last scan found is on the screen already; look again behind it, once the opening is over
   setTimeout(() => void call('refresh', { minutes: STALE_MINUTES, drive: S.drive }), S.drives.some(d => d.scannedUtc) ? 3500 : 600);

@@ -32,6 +32,8 @@ export const live = {
   menu: null as Body | null,
   /** Which of the first tips is showing, and the planets it points at. */
   tip: -1, tipOn: [] as Body[],
+  /** The app is about to close for an update. */
+  leaving: false,
   /** Where the bar with what is chosen lies over the picture. */
   bar: null as [number, number, number, number] | null,
   /** The tile of the treemap that the hole sits in. */

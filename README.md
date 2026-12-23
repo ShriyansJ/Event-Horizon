@@ -12,6 +12,8 @@ A storage manager for Windows whose whole interface is a black hole. The files, 
 
 Download the installer from the [latest release](../../releases/latest) and run it. It needs 64-bit Windows 10 or 11 and no administrator rights. The installer isn't signed, so Windows may warn that it comes from an unknown publisher.
 
+When there is a newer version, the app tells you. Press **Update now** and it downloads the update, closes, installs it and opens again. It never updates without that click.
+
 ## What it does
 
 - **Frees up the amount you ask for.** Say 50 GB, and it ticks the safest things that add up to it. You look through the list and decide.
@@ -36,7 +38,7 @@ Download the installer from the [latest release](../../releases/latest) and run 
 
 ## Privacy
 
-What the app finds on your drives stays on your PC, together with its settings and the last scan, in `%LocalAppData%\EventHorizon`. The app goes online for one thing: once a day it asks GitHub whether there is a newer version. It sends nothing about you or your files, and you can turn it off in Settings.
+What the app finds on your drives stays on your PC, together with its settings and the last scan, in `%LocalAppData%\EventHorizon`. The app goes online for one thing: once a day it asks GitHub whether there is a newer version. It sends nothing about you or your files, and you can turn it off in Settings. If you press Update now, it downloads the installer from this project's releases, and runs it only if it matches the fingerprint GitHub lists for it.
 
 ## Build it
 

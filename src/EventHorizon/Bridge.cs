@@ -23,6 +23,8 @@ sealed partial class Bridge
     readonly HttpClient _web = new();
     readonly Updates _updates;
     readonly CancellationTokenSource _closing = new();
+    CancellationTokenSource? _fetching;
+    FileStream? _fetched;
     bool _stopped;
 
     static string Mine => Application.ProductVersion.Split('+')[0];
@@ -52,7 +54,7 @@ sealed partial class Bridge
 
         _calls = new()
         {
-            ["start"] = Do(_ => new { settings = Shown(), drives = library.Drives(), drive = library.Settings.Drive, version = Mine, newest = Newer(), tips = !library.Settings.TipsDone }),
+            ["start"] = Do(_ => new { settings = Shown(), drives = library.Drives(), drive = library.Settings.Drive, version = Mine, newest = _library.Settings.Updates ? Newer() : null, installed = Program.Installed, tips = !library.Settings.TipsDone }),
             ["drives"] = Do(_ => library.Drives()),
             ["view"] = Do(a => library.Open(S(a, "drive"), S(a, "section"), N(a, "cat"), M(a, "folder"), I(a, "skip"), I(a, "most"), DateTime.TryParse(S(a, "since"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var since) ? since.ToUniversalTime() : null)),
             ["plan"] = Do(a => library.Plan(S(a, "drive"), L64(a, "goal"))),
@@ -82,7 +84,10 @@ sealed partial class Bridge
             ["uninstall"] = Do(a => { var (file, arguments, _) = library.UninstallerOf(S(a, "path")); Start(file, arguments); return null; }),
             ["windowsCleanup"] = Do(_ => { Start("ms-settings:storagesense", ""); return null; }),
 
-            ["update"] = async a => new { reached = await AskForUpdate(B(a, "now")), newest = Newer() },
+            ["update"] = async a => new { reached = await AskForUpdate(B(a, "now")), newest = B(a, "now") || _library.Settings.Updates ? Newer() : null },
+            ["fetchUpdate"] = async _ => await FetchUpdate(),
+            ["stopUpdate"] = Do(_ => { _fetching?.Cancel(); return null; }),
+            ["installUpdate"] = Here(_ => { Program.Next = _fetched ?? throw new InvalidOperationException("The new version has not been downloaded."); window.Close(); return null; }),
             ["getUpdate"] = Do(_ => { Start(Updates.PageOf(library.Settings.Newest ?? ""), ""); return null; }),
             ["tipsDone"] = Do(_ => { library.Change(library.Settings with { TipsDone = true }); return null; }),
 
@@ -106,7 +111,7 @@ sealed partial class Bridge
     object Shown() => new { _library.Settings.Motion, _library.Settings.Dim, _library.Settings.ExplorerUnits, _library.Settings.ShowHidden, _library.Settings.FindDuplicates, _library.Settings.Skip, _library.Settings.Keep, _library.Settings.Updates, startWithWindows = Settings.StartsWithWindows };
 
     /// <summary>The newest version GitHub has told of, when it is newer than this one.</summary>
-    string? Newer() => _library.Settings is { Updates: true, Newest: { } v } && Updates.IsNewer(v, Mine) ? v : null;
+    string? Newer() => _library.Settings.Newest is { } v && Updates.IsNewer(v, Mine) ? v : null;
 
     /// <summary>Asks at most once a day, unless the person asks for it now, and never when it is turned off.</summary>
     async Task<bool> AskForUpdate(bool now)
@@ -115,6 +120,27 @@ sealed partial class Bridge
         var newest = await _updates.Latest(_closing.Token);
         if (newest is not null && !_closing.IsCancellationRequested) await Task.Run(() => _library.Change(_library.Settings with { Newest = newest, UpdatesAskedUtc = DateTime.UtcNow }));
         return newest is not null;
+    }
+
+    /// <summary>Downloads the newer version and checks it. Nothing is installed yet.</summary>
+    /// <returns>False when the person stopped it.</returns>
+    async Task<bool> FetchUpdate()
+    {
+        if (!Program.Installed) throw new InvalidOperationException("This copy was not installed with the installer, so it cannot replace itself.");
+        if (Newer() is not { } version) throw new InvalidOperationException("This is the newest version.");
+        if (_fetching is not null) throw new InvalidOperationException("It is being downloaded already.");
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+        _fetching = stop;
+        try
+        {
+            long told = 0;
+            _fetched?.Dispose();
+            _fetched = null;
+            _fetched = await _updates.Fetch(version, Path.Join(Program.Downloads, Guid.NewGuid().ToString("N")), (done, total) => { if (done == total || done - told > total / 100) { told = done; Tell("fetched", new { done, total }); } }, stop.Token);
+            return true;
+        }
+        catch (OperationCanceledException) { return false; }
+        finally { _fetching = null; }
     }
 
     void Set(JsonElement a)
@@ -173,7 +199,7 @@ sealed partial class Bridge
     void Send(string json) { if (!_stopped) try { _core.PostWebMessageAsJson(json); } catch (COMException) { /* the page is being reloaded */ } }
 
     public void DrivesChanged() { _driveNews.Stop(); _driveNews.Start(); }
-    public void Stop() { _stopped = true; _library.Told -= Tell; _driveNews.Dispose(); _closing.Cancel(); _web.Dispose(); }
+    public void Stop() { _stopped = true; _library.Told -= Tell; _driveNews.Dispose(); _closing.Cancel(); _web.Dispose(); if (Program.Next is null) _fetched?.Dispose(); }
 
     Task<object?> OnWindow(Func<object?> f)
     {

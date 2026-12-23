@@ -35,6 +35,10 @@ export const S = {
   version: '',
   /** A version newer than this one. */
   newest: '',
+  /** Put here by the installer, so a newer version can replace it. */
+  installed: false,
+  /** How much of a newer version has been downloaded, from the click on "Update now" until the app closes. */
+  fetch: null as { done: number; total: number; closing?: boolean } | null,
   /** The tips for the first time still have to be shown. */
   tips: false,
   maximized: false,

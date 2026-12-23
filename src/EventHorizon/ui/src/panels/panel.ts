@@ -5,6 +5,7 @@ import { icon, markOf } from '../icons';
 import { $, V, live } from '../space/stage';
 import { chosen, ticking, total } from '../pick';
 import { besidePanel, nameOf } from './chrome';
+import { updateCard } from '../update';
 
 /* The panel at the right: one page for each section, and one for whatever is selected. */
 
@@ -150,13 +151,13 @@ const PAGES: Partial<Record<typeof S.sec, () => Page>> = {
   },
   settings() {
     const s = S.settings, item = (k: string, on: boolean, name: string, say: string) => `<label class="row set"><div>${name}<small>${say}</small></div><input class="switch" type="checkbox" data-set="${k}" ${on ? 'checked' : ''}></label>`;
-    return ['<h2>Settings</h2>' + item('startWithWindows', s.startWithWindows, 'Start with Windows', s.startWithWindows ? 'On, so the app opens when this PC starts' : 'Off, so the app only opens when you open it')
+    return ['<h2>Settings</h2>' + (S.newest ? updateCard() : '') + item('startWithWindows', s.startWithWindows, 'Start with Windows', s.startWithWindows ? 'On, so the app opens when this PC starts' : 'Off, so the app only opens when you open it')
       + item('motion', s.motion, 'Orbital motion', 'Turn off to hold every planet still') + item('dim', s.dim, 'Dim the disc', 'Lower brightness for long sessions') + item('showHidden', s.showHidden, 'Show hidden files', 'Things Windows hides, such as the page file') + item('explorerUnits', s.explorerUnits, 'Match File Explorer', 'Count 1 GB as 1,073,741,824 bytes, so figures agree with Windows')
       + `<div class="grp"><h3>Scanning</h3><p>Only names, sizes and dates are read, and they never leave this PC.</p></div>` + item('findDuplicates', s.findDuplicates, 'Look for identical files', 'Compares your own files over 1 MB after a scan')
       + `<div class="row set"><div>Never scan${s.skip.length ? '' : '<small>No folders are left out</small>'}</div><button class="mt" data-do="addSkip">Add a folder…</button></div>${s.skip.map(f => `<div class="row">${icon('folder')}<div>${escPath(f)}</div><button class="mt" data-do="removeSkip" data-arg="${esc(f)}">Remove</button></div>`).join('')}`
       + `<div class="grp"><h3>Keep list</h3><p>${s.keep.length ? 'Never suggested, and the app asks before any of these go.' : 'Things you never want suggested for deletion. Right-click anything and choose Keep.'}</p>${s.keep.map(f => `<div class="row">${icon('keep')}<div>${escPath(f)}</div><button class="mt" data-do="unkeep" data-arg="${esc(f)}">Remove</button></div>`).join('')}</div>`
       + '<div class="grp"><h3>Drives</h3></div>' + S.drives.map(d => `<div class="row set"><div>${letter(d.root)} ${esc(d.label)}<small>${d.scannedUtc ? `${plural(d.files, 'file')}, scanned ${since(d.scannedUtc)}` : 'Not scanned yet'}</small></div><button class="mt" data-do="scan" data-arg="${esc(d.root)}">Scan now</button></div>`).join('')
-      + `<div class="grp"><h3>Event Horizon ${esc(S.version)}</h3></div>${S.newest ? `<div class="row set on"><div>Version ${esc(S.newest)} is out<small>Opens its page on GitHub, where you can read what is new and download it</small></div><button class="do" data-do="getUpdate">See what’s new</button></div>` : ''}`
+      + `<div class="grp"><h3>Event Horizon ${esc(S.version)}</h3></div>`
       + item('updates', s.updates, 'Tell me about new versions', 'Asks GitHub once a day for the newest version number, and sends nothing about you or your files')
       + `<div class="row set"><div>Look for a new version<small>${S.newest ? 'There is one' : 'Asks GitHub now'}</small></div><button class="mt" data-do="lookForUpdate">Look now</button></div><div class="row set"><div>Tips<small>The four short hints from the first time</small></div><button class="mt" data-do="tipsAgain">Show again</button></div>`
       + `<div class="grp"><p>What you delete goes to the Windows Recycle Bin. Something larger than the whole bin can only go for good, and the app asks first. Windows’ own files and installed programs cannot be deleted from here.</p></div>`];

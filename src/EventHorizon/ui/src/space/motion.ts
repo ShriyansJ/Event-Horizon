@@ -131,6 +131,7 @@ export function moveBodies(dt: number) {
     if ((carried || live.tip === 2) && !mine) o *= .55;
     if (mine) o = 1;
     if (!f) o *= 1 - .62 * sky.hush;
+    if (live.leaving) o = 0;
     if (b !== S.sel && !mine && p && p.x - b.dia * .7 < 322 && p.y + b.dia * .6 > V.H - 172) o *= .28;
     if (b !== S.sel && !mine && p && p.x + b.dia * .7 > V.W - panelWidth() - 130 && p.y + b.dia * .6 > V.H - 56) o *= .28;
     if (vis !== null && S.view === 'orbit') b.op = b.fly ? vis * Math.max(.001, o) : vis; else b.op += (o - b.op) * k;

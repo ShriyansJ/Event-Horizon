@@ -19,6 +19,7 @@ import { drawPanel, expand, goalOf, listed } from './panels/panel';
 import { drawChrome } from './panels/chrome';
 import { isFolder, lineAt, sortBy, stepLine, stretch } from './panels/explorer';
 import { forgetMap, tileAt } from './panels/treemap';
+import { isOut, stopUpdate, updateNow } from './update';
 import { clearSearch, closeHits, focusSearch, openHit, searching, showResults, takeLiterally } from './panels/search';
 
 /* The mouse and the keyboard. Every button says what it does with data-do, and this is the list of what that can be. */
@@ -87,12 +88,14 @@ const verbs: Record<string, (arg: string, el: HTMLElement) => void> = {
   unkeep: a => void keep([{ key: a, name: a.split('\\').pop()! } as World], false),
   menu: a => runMenu(+a),
   getUpdate: () => void call('getUpdate'),
+  updateNow: () => void updateNow(), updateStop: stopUpdate,
   lookForUpdate: async () => {
+    if (S.fetch) return;
     toast('Asking GitHub…', 15000);
     const r = await call<{ reached: boolean; newest?: string }>('update', { now: true });
     S.newest = r.newest ?? '';
     refreshScreen();
-    toast(!r.reached ? 'GitHub could not be reached. Check the internet connection and try again.' : r.newest ? `Version ${esc(r.newest)} is out.<button data-do="getUpdate">See what’s new</button>` : 'This is the newest version.', 7000);
+    toast(!r.reached ? 'GitHub could not be reached. Check the internet connection and try again.' : r.newest ? isOut(r.newest) : 'This is the newest version.', 7000);
   },
   tipsNext: nextTip, tipsBack: lastTip, tipsEnd: endTips,
   tipsAgain: () => { startTips(); toSection('overview'); },

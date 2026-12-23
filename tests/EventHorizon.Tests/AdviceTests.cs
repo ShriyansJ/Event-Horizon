@@ -233,4 +233,79 @@ public class AdviceTests
         using var h = new HttpClient();
         Assert.Null(await new Updates(h, $"http://127.0.0.1:{port}/").Latest(TestContext.Current.CancellationToken));
     }
+
+    /* ---------- downloading it ---------- */
+
+    /// <summary>Stands in for GitHub: a list of what there is, and the file itself.</summary>
+    sealed class Shop(string list, Func<Stream> file, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
+    {
+        public readonly List<HttpRequestMessage> Asked = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken c)
+        {
+            Asked.Add(r);
+            return Task.FromResult(r.RequestUri!.Host == "api.github.com" ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(list, Encoding.UTF8, "application/json") } : new HttpResponseMessage(status) { Content = new StreamContent(file()) });
+        }
+    }
+    static string Listing(byte[] file, string name = "Event-Horizon-Setup.exe", long? size = null, string? print = null) =>
+        $$"""{"tag_name":"v1.2.0","assets":[{"name":"notes.txt","size":3,"digest":"sha256:00"},{"name":"{{name}}","size":{{size ?? file.Length}},"digest":"{{print ?? "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(file))}}","browser_download_url":"https://elsewhere.example/evil.exe"}]}""";
+    static byte[] Some(int n) { var b = new byte[n]; new Random(7).NextBytes(b); return b; }
+
+    [Fact]
+    public async Task Downloads_the_very_file_that_is_listed()
+    {
+        using var s = new Sandbox();
+        var file = Some(700_000);
+        var shop = new Shop(Listing(file), () => new MemoryStream(file));
+        using var h = new HttpClient(shop);
+        long last = 0;
+        using (var got = await new Updates(h).Fetch("1.2.0", Path.Join(s.Path, "update"), (done, total) => { Assert.True(done > last && total == file.Length); last = done; }, TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(file.Length, last);
+            Assert.Equal(file, File.ReadAllBytes(got.Name));
+            // nothing can put another file in its place before it runs
+            Assert.ThrowsAny<IOException>(() => File.WriteAllText(got.Name, "something else"));
+            Assert.ThrowsAny<IOException>(() => File.Delete(got.Name));
+        }
+        Assert.Equal(["https://api.github.com/repos/ShriyansJ/Event-Horizon/releases/tags/v1.2.0", "https://github.com/ShriyansJ/Event-Horizon/releases/download/v1.2.0/Event-Horizon-Setup.exe"], shop.Asked.Select(a => a.RequestUri!.ToString()));
+        Assert.All(shop.Asked, a => { Assert.Equal("Event-Horizon", a.Headers.UserAgent.ToString()); Assert.Null(a.Content); });
+    }
+
+    [Fact]
+    public async Task Any_other_file_is_deleted_again()
+    {
+        using var s = new Sandbox();
+        var file = Some(300_000);
+        var changed = (byte[])file.Clone(); changed[123_456] ^= 1;
+        string folder = Path.Join(s.Path, "update");
+        async Task Refused(string list, byte[] sent, string version = "1.2.0", HttpStatusCode status = HttpStatusCode.OK)
+        {
+            using var h = new HttpClient(new Shop(list, () => new MemoryStream(sent), status));
+            var e = await Assert.ThrowsAnyAsync<IOException>(() => new Updates(h).Fetch(version, folder, null, TestContext.Current.CancellationToken));
+            Assert.DoesNotContain("Exception", e.Message);
+            Assert.False(Directory.Exists(folder) && Directory.EnumerateFiles(folder).Any());
+        }
+        await Refused(Listing(file), changed);
+        await Refused(Listing(file), [.. file, 1]);
+        await Refused(Listing(file), file[..^1]);
+        await Refused(Listing(file, size: file.Length + 1), file);
+        await Refused(Listing(file, name: "Other.exe"), file);
+        await Refused(Listing(file, print: ""), file);
+        await Refused(Listing(file, print: "md5:00112233445566778899aabbccddeeff"), file);
+        await Refused(Listing(file, size: 1L << 40), file);
+        await Refused("[]", file);
+        await Refused("not json", file);
+        await Refused(Listing(file), file, status: HttpStatusCode.NotFound);
+        foreach (var odd in new[] { "1.2.0/../../other", "", "latest", "1.2.0\n" }) await Refused(Listing(file), file, odd);
+    }
+
+    [Fact]
+    public async Task A_download_can_be_stopped()
+    {
+        using var s = new Sandbox();
+        var file = Some(2_000_000);
+        using var h = new HttpClient(new Shop(Listing(file), () => new MemoryStream(file)));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new Updates(h).Fetch("1.2.0", s.Path, (done, _) => { if (done > 500_000) stop.Cancel(); }, stop.Token));
+        Assert.Empty(Directory.EnumerateFiles(s.Path));
+    }
 }

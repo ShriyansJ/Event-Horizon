@@ -45,7 +45,7 @@ export function drawOverlay(dt: number) {
   if (live.orbits > .02) RINGS.forEach(({ r }, i) => {
     const full = (n: number) => { const m = project(at(r, angle(n, i) - .055)); return !m || m.x < 60 || m.x > W - panelWidth() - 60 || glare(m.x - 38, m.y - 24, m.x + 38, m.y) || taken.some(q => q[0] < m.x + 48 && q[2] > m.x - 48 && q[1] < m.y + 14 && q[3] > m.y - 34); };
     if (shownAs[i] < .04 && full(spot[i])) { const n = SPOTS.findIndex((_, n) => !full(n)); if (n >= 0) spot[i] = n; }
-    const t = S.sel || live.intro || live.drag?.b || S.sec === 'bin' || full(spot[i]) ? 0 : .9;
+    const t = S.sel || live.intro || live.leaving || live.drag?.b || S.sec === 'bin' || full(spot[i]) ? 0 : .9;
     shownAs[i] = Math.abs(t - shownAs[i]) < .01 ? t : shownAs[i] + (t - shownAs[i]) * Math.min(1, dt * (live.drag?.b ? 14 : 4));
   });
 

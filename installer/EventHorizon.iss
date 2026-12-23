@@ -1,6 +1,6 @@
 ; Installs for the person who runs it, so it never asks for an administrator. Nothing is set to start with Windows.
 #ifndef Version
-  #define Version "1.1.0"
+  #define Version "1.1.1"
 #endif
 
 [Setup]
@@ -24,6 +24,8 @@ SetupIconFile=..\src\EventHorizon\app.ico
 UninstallDisplayIcon={app}\EventHorizon.exe
 UninstallDisplayName=Event Horizon
 WizardStyle=modern dark
+WizardBackColor=#000000
+WizardSmallImageBackColor=#000000
 WizardSmallImageFile=icon.png
 Compression=lzma2/max
 SolidCompression=yes
@@ -48,7 +50,30 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: 
 
 [Run]
 Filename: "{app}\EventHorizon.exe"; Description: "Open Event Horizon"; Flags: nowait postinstall skipifsilent
+; after "Update now" the app comes back by itself
+Filename: "{app}\EventHorizon.exe"; Flags: nowait; Check: Reopen
 
 [UninstallDelete]
 ; the app's own settings and its list of what was scanned, never anybody's files
 Type: filesandordirs; Name: "{localappdata}\EventHorizon"
+
+[Code]
+function Reopen: Boolean;
+begin
+  Result := ExpandConstant('{param:reopen|no}') = 'yes';
+end;
+
+{ an update asks nothing, so its window is small and only says what happens }
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if not Reopen or (CurPageID <> wpInstalling) then exit;
+  WizardForm.PageNameLabel.Caption := 'Updating to {#Version}';
+  WizardForm.PageDescriptionLabel.Caption := 'Event Horizon opens again by itself in a moment.';
+  WizardForm.StatusLabel.Visible := False;
+  WizardForm.FilenameLabel.Visible := False;
+  WizardForm.CancelButton.Visible := False;
+  WizardForm.Bevel.Visible := False;
+  WizardForm.ProgressGauge.Top := ScaleY(8);
+  WizardForm.ProgressGauge.Height := ScaleY(6);
+  WizardForm.ClientHeight := ScaleY(150);
+end;
