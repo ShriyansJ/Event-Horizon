@@ -104,7 +104,13 @@ public sealed class FileActions : IDisposable
         Check(targets, confirmed: true) ?? Delete(targets, NoConfirmation | NoErrorUi | Silent | ShowElevation, recycle: false, owner));
 
     /// <summary>Deletes one of two identical files, after comparing them byte for byte once more.</summary>
-    public async Task<ActionResult> RecycleCopy(Target copy, string keep, bool makeRoom, nint owner)
+    public async Task<ActionResult> RecycleCopy(Target copy, string keep, bool makeRoom, nint owner) =>
+        await Differs(copy, keep) ?? await Recycle([copy], Math.Max(0, copy.Bytes), confirmed: false, makeRoom, owner);
+
+    /// <summary>The same for a copy that does not fit in the bin.</summary>
+    public async Task<ActionResult> DeleteCopyForGood(Target copy, string keep, nint owner) => await Differs(copy, keep) ?? await DeleteForGood([copy], owner);
+
+    static async Task<ActionResult?> Differs(Target copy, string keep)
     {
         try
         {
@@ -112,7 +118,7 @@ public sealed class FileActions : IDisposable
             if (!await Task.Run(() => Duplicates.DuplicateFinder.Identical(copy.Path, keep))) return No(Outcome.Changed, "The two files are no longer identical, so nothing was done.");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return No(Outcome.InUse, "The files could not be compared, because a program is using one of them. Nothing was done."); }
-        return await Recycle([copy], Math.Max(0, copy.Bytes), confirmed: false, makeRoom, owner);
+        return null;
     }
 
     ActionResult Delete(IReadOnlyList<Target> targets, uint flags, bool recycle, nint owner)

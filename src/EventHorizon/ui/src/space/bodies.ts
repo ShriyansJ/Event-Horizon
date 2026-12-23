@@ -66,9 +66,12 @@ const text = document.createElement('canvas').getContext('2d')!;
 const wide = (s: string, font: string) => { text.font = font; return text.measureText(s).width; };
 const FACE = 'Geist, "Segoe UI", sans-serif';
 
+/** What its size on the screen stands for: how large it is, or in What Grew how much it has gained. */
+const weight = (w: World) => w.by === undefined ? w.bytes : Math.abs(w.by);
+
 /** Writes its name and size, and notes how much room they need. */
 export function label(b: Body, name: string) {
-  const [n, unit] = size(b.w.bytes), was = `${name}|${n}|${unit}|${b.big}|${iconOf(b.w)}|${b.w.cat}`;
+  const [digits, unit] = size(weight(b.w)), n = (b.w.by === undefined ? '' : b.w.by < 0 ? '−' : '+') + digits, was = `${name}|${n}|${unit}|${b.big}|${iconOf(b.w)}|${b.w.cat}`;
   if (b.last.text !== was) {
     b.last.text = was;
     b.el.classList.toggle('big', b.big);
@@ -132,9 +135,9 @@ export function show(worlds: World[], bin: World[], scene: string, how: How) {
     comeBack(b);
   }
   const inOrbit = worlds.map(w => bodyOf(w, scene)), inBin = bin.map(w => bodyOf(w, scene)), next = [...new Set([...inOrbit, ...inBin])];
-  const top = Math.max(1, ...worlds.filter(w => !w.group).map(w => w.bytes));
-  const fit = (b: Body) => 26 + 54 * Math.sqrt(Math.min(b.w.group ? .55 : 1, b.w.bytes / top));
-  for (const b of inOrbit) { if (!b.fall) b.st = 'ok'; setRing(b, Math.max(0, ringOf(b.w.days))); b.diaTo = fit(b); b.big = b.w.bytes >= top * .34 || b.w.group; }
+  const top = Math.max(1, ...worlds.filter(w => !w.group).map(weight));
+  const fit = (b: Body) => 26 + 54 * Math.sqrt(Math.min(b.w.group ? .55 : 1, weight(b.w) / top));
+  for (const b of inOrbit) { if (!b.fall) b.st = 'ok'; setRing(b, Math.max(0, ringOf(b.w.days))); b.diaTo = fit(b); b.big = weight(b.w) >= top * .34 || b.w.group; }
   for (const b of inBin) { b.st = 'bin'; if (!b.fall) setRing(b, 0); b.diaTo = Math.min(64, fit(b)); b.big = false; }
   const fresh = next.filter(b => !seen.has(b) && !b.fall && !b.fly);
   findSeats(fresh, next);

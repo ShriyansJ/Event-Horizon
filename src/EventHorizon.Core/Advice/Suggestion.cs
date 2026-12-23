@@ -9,6 +9,8 @@ public sealed record Suggestion(string Key, string Name, string In, long Bytes, 
 {
     [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<string> Paths { get; init; } = [];
     public int Count => Paths.Count;
+    /// <summary>Only the person can tell whether this one is needed, whatever kind of suggestion it is.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Unsure { get; init; }
 }
 
 /// <param name="Act">What the button does: <c>recycle</c>, <c>uninstall</c>, <c>move</c> or <c>windows</c>.</param>

@@ -4,16 +4,20 @@ import { S } from './state';
 import { type V3, at, clamp } from './math';
 import { esc, escPath, exact, plural, say, untouched } from './format';
 import { $, LENS, V, cam, eye, hole, live, project } from './space/stage';
-import { bodyAt, bodyFor, bodyOf, locked, relabel, seat } from './space/bodies';
+import { bodyAt, bodyFor, bodyOf, locked, relabel, seat, sky } from './space/bodies';
 import { galaxies, placeOf, pointed } from './space/galaxies';
 import { skipIntro } from './space/loop';
 import { drawHint } from './space/overlay';
-import { canGoUp, enter, facts, go, refreshScreen, reload, select, selectWorld, toCategory, toDrive, toMode, toSection, up, visit } from './app';
-import { change, emptyBin, move, recycle, remove, restore, tell, undo, uninstall } from './actions';
+import { canGoUp, compareWith, enter, facts, freeUp, go, refreshScreen, reload, select, selectWorld, toCategory, toDrive, toMode, toSection, up, visit } from './app';
+import { type Drop, change, emptyBin, first, keep, move, recycle, remove, restore, review, tell, undo, uninstall } from './actions';
+import { chosen, refusal, split, ticking, toggle } from './pick';
+import { closeMenu, menuKey, menuOpen, openMenu, runMenu } from './panels/menu';
+import { endTips, lastTip, nextTip, startTips, tipsShown } from './panels/tips';
+import type { World } from './model';
 import { asking, enlarge, settle, toast } from './panels/ask';
-import { drawPanel, expand, listed } from './panels/panel';
+import { drawPanel, expand, goalOf, listed } from './panels/panel';
 import { drawChrome } from './panels/chrome';
-import { isFolder, lineAt, sortBy, stepLine } from './panels/explorer';
+import { isFolder, lineAt, sortBy, stepLine, stretch } from './panels/explorer';
 import { forgetMap, tileAt } from './panels/treemap';
 import { clearSearch, closeHits, focusSearch, openHit, searching, showResults, takeLiterally } from './panels/search';
 
@@ -22,12 +26,25 @@ import { clearSearch, closeHits, focusSearch, openHit, searching, showResults, t
 const stage = $('#stage');
 let moved = false;
 
-const chosen = () => [...S.pick.values()];
-/** Files from the list of copies are compared again before they go, so they are handled on their own. */
-const review = () => {
-  const spare = new Set((S.data?.bundles ?? []).filter(b => b.id === 'dup' || b.act === 'copies').flatMap(b => b.items.map(w => w.key))), all = chosen();
-  void remove(all.filter(w => !spare.has(w.key)), all.filter(w => spare.has(w.key)));
-};
+/** What is under the pointer: a planet, a line, a tile, or something in the panel. */
+function under(t: Element): World | undefined {
+  const b = t.closest<HTMLElement>('.b'), k = t.closest<HTMLElement>('.item,.cell,#pin .row')?.dataset.key;
+  if (b) return bodyAt(b.dataset.id)?.w;
+  return k ? t.closest('.item') ? lineAt(k) : t.closest('.cell') ? tileAt(k) : listed(k) : undefined;
+}
+
+/** The last one that was chosen, where a stretch begins. */
+let anchor = '';
+/** With Ctrl held a click chooses, or takes back. With Shift it takes everything between, in the list. */
+function choose(w: World, between: boolean) {
+  // whatever is open on the right becomes the first one, as in File Explorer
+  if (S.sel && !ticking()) { const open = S.sel.w; S.sel = null; S.detail = null; if (open.key !== w.key) toggle(open, true); anchor ||= open.key; void go({ sel: null }); }
+  const run = between && anchor ? stretch(anchor, w.key) : [];
+  let no: string | null = null;
+  if (run.length > 1) for (const o of run) toggle(o, true); else { no = toggle(w); anchor = w.key; }
+  if (no) toast(esc(no), 6000);
+  refreshScreen();
+}
 
 const verbs: Record<string, (arg: string, el: HTMLElement) => void> = {
   section: a => toSection(a as typeof S.sec),
@@ -36,7 +53,7 @@ const verbs: Record<string, (arg: string, el: HTMLElement) => void> = {
   category: a => toCategory(S.cat === +a && S.sec === 'storage' ? null : +a),
   visit: a => { if (a) visit(a); else if (S.cat !== null && !canGoUp()) toCategory(null); else visit(null); },
   back: () => S.sel ? go({ sel: null }) : toSection('overview'),
-  pick: (_, el) => { const w = listed(el.dataset.key!); if (w) void selectWorld(w); },
+  pick: (_, el) => { const w = listed(el.dataset.key!); if (!w) return; if (/^.:\\\$recycle\.bin$/i.test(w.key)) toSection('bin'); else void selectWorld(w); },
   tile: (_, el) => { const w = tileAt(el.dataset.key!); if (w) void selectWorld(w); },
   line: (_, el) => { const w = lineAt(el.dataset.key!); if (w) void selectWorld(w); },
   inside: (_, el) => {
@@ -61,9 +78,27 @@ const verbs: Record<string, (arg: string, el: HTMLElement) => void> = {
   enlarge: a => enlarge(a, S.sel?.w.name ?? ''),
 
   review,
+  goal: a => { if (a === 'ask') { void freeUp(0).then(() => $('#goalin')?.focus()); } else void freeUp(goalOf(a)); },
+  since: a => compareWith(a),
+  unpick: () => { S.pick.clear(); refreshScreen(); },
+  pickMove: () => void move(chosen()),
+  pickKeep: () => void keep(chosen(), true),
+  keep: () => { if (S.sel) { const w = S.sel.w; void keep([w], !S.settings.keep.some(k => k.toLowerCase() === w.key.toLowerCase())); } },
+  unkeep: a => void keep([{ key: a, name: a.split('\\').pop()! } as World], false),
+  menu: a => runMenu(+a),
+  getUpdate: () => void call('getUpdate'),
+  lookForUpdate: async () => {
+    toast('Asking GitHub…', 15000);
+    const r = await call<{ reached: boolean; newest?: string }>('update', { now: true });
+    S.newest = r.newest ?? '';
+    refreshScreen();
+    toast(!r.reached ? 'GitHub could not be reached. Check the internet connection and try again.' : r.newest ? `Version ${esc(r.newest)} is out.<button data-do="getUpdate">See what’s new</button>` : 'This is the newest version.', 7000);
+  },
+  tipsNext: nextTip, tipsBack: lastTip, tipsEnd: endTips,
+  tipsAgain: () => { startTips(); toSection('overview'); },
   all: a => { const b = S.data?.bundles.find(b => b.id === a); if (!b) return; const on = b.items.every(w => S.pick.has(w.key)); for (const w of b.items) if (on) S.pick.delete(w.key); else S.pick.set(w.key, w); picked(); },
   spare: () => {
-    const l = (S.data?.bundles ?? []).flatMap(b => b.items.slice(1)).filter(w => !w.lock), on = l.every(w => S.pick.has(w.key));
+    const l = (S.data?.bundles ?? []).flatMap(b => b.items.slice(1)).filter(w => !w.lock && !w.kept), on = l.length > 0 && l.every(w => S.pick.has(w.key));
     S.pick.clear();
     if (!on) for (const w of l) S.pick.set(w.key, w);
     picked();
@@ -87,6 +122,8 @@ function picked() { drawPanel(); drawChrome(); }
 document.addEventListener('click', e => {
   const el = (e.target as Element).closest<HTMLElement>('[data-do],.b,[data-galaxy]');
   if (!(e.target as Element).closest('#find')) closeHits();
+  // a box to tick has a meaning of its own, with or without a key held
+  if ((e.ctrlKey || e.shiftKey) && !moved && !(e.target as Element).closest('label,#menu')) { const w = under(e.target as Element); if (w && (e.ctrlKey || S.view === 'explorer')) { e.preventDefault(); choose(w, e.shiftKey); return; } }
   if (!el) return;
   if (el.dataset.do !== undefined) { const f = verbs[el.dataset.do]; f?.(el.dataset.arg ?? '', el); return; }
   if (el.dataset.galaxy) { const g = galaxies[+el.dataset.galaxy]; pointed.at = null; toCategory(g.cat, { k: 'galaxy', pos: g.pos ?? placeOf(g) }); return; }
@@ -94,6 +131,7 @@ document.addEventListener('click', e => {
   if (b && !moved) select(b);
 });
 document.addEventListener('dblclick', e => {
+  if (e.ctrlKey || e.shiftKey) return;
   const t = e.target as Element, b = t.closest<HTMLElement>('.b'), line = t.closest<HTMLElement>('.item');
   if (b) { const w = bodyAt(b.dataset.id); if (w) enter(w); }
   else if (line) { const f = isFolder(line.dataset.key!); if (f) enter(f); else { const w = lineAt(line.dataset.key!); if (w) void tell('open', w); } }
@@ -103,11 +141,10 @@ document.addEventListener('dblclick', e => {
 document.addEventListener('change', async e => {
   const t = e.target as HTMLInputElement;
   if (t.dataset.tick !== undefined) {
-    const w = listed(t.dataset.tick), set = S.data?.bundles.find(b => b.act === 'copies' && b.items.some(i => i.key === t.dataset.tick));
+    const w = listed(t.dataset.tick);
     if (!w) return;
-    if (!t.checked) S.pick.delete(w.key);
-    else if (set && set.items.every(i => i === w || S.pick.has(i.key))) { t.checked = false; toast('One of them has to stay.'); return; }
-    else S.pick.set(w.key, w);
+    const no = toggle(w, t.checked);
+    if (no) { t.checked = false; toast(esc(no)); return; }
     const key = t.dataset.tick;
     picked();
     document.querySelector<HTMLElement>(`[data-tick="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
@@ -115,7 +152,8 @@ document.addEventListener('change', async e => {
     const k = t.dataset.set;
     await change({ [k]: t.checked });
     if (k === 'explorerUnits') { relabel(); forgetMap(); }
-    if (k === 'showHidden') { forgetMap(); await reload(); }
+    if (k === 'updates') { S.newest = ''; if (t.checked) S.newest = (await call<{ newest?: string }>('update')).newest ?? ''; }
+    if (k === 'showHidden') await reload();
     if (k === 'findDuplicates' && t.checked) void call('refresh', { minutes: 1e6, drive: S.drive });
     refreshScreen();
     void facts();
@@ -129,7 +167,7 @@ function hover(b: Body | null | undefined) {
   S.hover = b ?? null;
   if (!b) return;
   const w = b.w;
-  $('#tip').innerHTML = `<b>${esc(w.name)}</b><span class="m">${w.group ? say(w.bytes) : exact(w.bytes)}</span><span>${w.group ? 'Open to see them' : `${w.folder ? `Folder with ${plural(w.files, 'file')}` : 'File'}, ${b.st === 'bin' ? 'in the Recycle Bin' : untouched(w.days).toLowerCase()}`}</span>${w.in ? `<span>${escPath(w.in)}</span>` : ''}`;
+  $('#tip').innerHTML = `<b>${esc(w.name)}</b><span class="m">${w.group ? say(w.bytes) : exact(w.bytes)}</span><span>${w.group ? 'Open to see them' : `${w.folder ? `Folder with ${plural(w.files, 'file')}` : 'File'}, ${b.st === 'bin' ? 'in the Recycle Bin' : untouched(w.days).toLowerCase()}`}</span>${w.by !== undefined ? `<span>${w.by < 0 ? 'Lost' : 'Gained'} ${say(Math.abs(w.by))}</span>` : ''}${w.kept === 'yes' ? '<span>On your keep list</span>' : ''}${w.in ? `<span>${escPath(w.in)}</span>` : ''}`;
 }
 const bodies = $('#bodies');
 // only a mouse that moves points at something: a planet that drifts under a still one is left alone
@@ -139,7 +177,7 @@ bodies.addEventListener('pointermove', e => {
   if (b && b !== S.hover) hover(b);
 });
 bodies.addEventListener('pointerout', () => hover(null));
-bodies.addEventListener('focusin', e => { const t = e.target as HTMLElement; if (t.matches(':focus-visible')) hover(bodyAt(t.dataset.id)); });
+bodies.addEventListener('focusin', e => { const t = e.target as HTMLElement; if (t.matches('.keys :focus-visible')) hover(bodyAt(t.dataset.id)); });
 bodies.addEventListener('focusout', () => hover(null));
 $('#systems').addEventListener('pointerover', e => { const b = (e.target as Element).closest<HTMLElement>('[data-galaxy]'); pointed.at = b ? galaxies[+b.dataset.galaxy!] : null; });
 $('#systems').addEventListener('pointerout', () => { pointed.at = null; });
@@ -152,10 +190,40 @@ stage.addEventListener('pointerdown', e => {
   moved = false;
   if (live.intro) skipIntro();
   const t = e.target as Element;
-  if (t.closest('#panel,#top,#ctl,#flat,#ask,#toast,#win,#empty button,#read button') || e.button === 1) return;
+  if (t.closest('#panel,#top,#ctl,#flat,#ask,#toast,#win,#menu,#tips,#picks,#empty button,#read button') || e.button === 1) return;
   const el = e.button === 0 && S.view === 'orbit' ? t.closest<HTMLElement>('.b') : null, b = el ? bodyAt(el.dataset.id) : undefined;
-  live.drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.button === 2 || e.shiftKey, onBody: !!t.closest('.b,.sys'), under: b?.st === 'ok' ? b : null, b: null, gx: 0, gy: 0, mx: 0, my: 0, no: false, near: false };
+  live.drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.button === 2 || e.shiftKey, onBody: !!t.closest('.b,.sys'), under: b?.st === 'ok' ? b : null, b: null, gx: 0, gy: 0, mx: 0, my: 0, no: false, near: false, crew: new Map() };
+  if (e.ctrlKey && e.button === 0 && S.view === 'orbit' && !t.closest('.b,.sys')) lasso = { x: e.clientX, y: e.clientY };
 });
+/** A box drawn with Ctrl held, and where it began. */
+let lasso: { x: number; y: number } | null = null;
+function drawLasso(x: number, y: number) {
+  const r = stage.getBoundingClientRect(), e = $('#lasso'), x0 = Math.min(x, lasso!.x) - r.left, y0 = Math.min(y, lasso!.y) - r.top, w = Math.abs(x - lasso!.x), h = Math.abs(y - lasso!.y);
+  e.hidden = false;
+  Object.assign(e.style, { left: x0 + 'px', top: y0 + 'px', width: w + 'px', height: h + 'px' });
+  return (b: Body) => !!b.p && b.op > .1 && b.p.x > x0 && b.p.x < x0 + w && b.p.y > y0 && b.p.y < y0 + h;
+}
+function endLasso(x?: number, y?: number) {
+  if (!lasso) return;
+  if (x !== undefined && y !== undefined && moved) {
+    const inside = drawLasso(x, y), l = sky.shown.filter(b => b.st === 'ok' && inside(b));
+    if (S.sel) void go({ sel: null });
+    for (const b of l) toggle(b.w, true);
+    if (l.length && !S.pick.size) toast('None of those can be deleted from here.');
+    refreshScreen();
+  }
+  lasso = null;
+  $('#lasso').hidden = true;
+}
+/** The planets that come along when one of several chosen ones is picked up, each with a place of its own around it. */
+function crewFor(b: Body) {
+  const d = live.drag!, l = S.pick.size > 1 && S.pick.has(b.w.key) ? chosen().map(w => bodyFor(w.key)).filter((o): o is Body => !!o && o !== b && sky.shown.includes(o) && o.st === 'ok' && !!o.p) : [];
+  l.forEach((o, i) => {
+    const a = i * 2.4 + .6, r = (b.dia * b.k + 30) * .55 + 15 * Math.sqrt(i + 1), sx = Math.cos(a) * r * 1.25, sy = Math.sin(a) * r;
+    d.crew.set(o, { gx: o.p!.x - b.p!.x - sx + d.gx, gy: o.p!.y - b.p!.y - sy + d.gy, sx, sy });
+    o.back = null; o.fly = null;
+  });
+}
 addEventListener('pointermove', e => {
   const d = live.drag;
   if (!d) return;
@@ -164,9 +232,10 @@ addEventListener('pointermove', e => {
   if (!moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 5) {
     moved = true;
     stage.classList.add('drag');
-    if (d.under?.p) { const b = d.under; hover(null); d.gx = b.p!.x - (d.sx - r.left); d.gy = b.p!.y - (d.sy - r.top); d.no = locked(b); d.b = b; b.back = null; b.fly = null; }
+    if (d.under?.p) { const b = d.under; hover(null); d.gx = b.p!.x - (d.sx - r.left); d.gy = b.p!.y - (d.sy - r.top); d.no = locked(b); crewFor(b); d.b = b; b.back = null; b.fly = null; }
   }
   d.x = e.clientX; d.y = e.clientY; d.mx = e.clientX - r.left; d.my = e.clientY - r.top;
+  if (moved && lasso) { drawLasso(e.clientX, e.clientY); return; }
   if (!moved || d.b || d.under) return;
   if (d.pan) { cam.ux += 2 * dx / V.H; cam.uy -= 2 * dy / V.H; }
   else { cam.uaz -= dx * .005; cam.uel = clamp(cam.uel + dy * .004, -.7, .95); }
@@ -174,37 +243,57 @@ addEventListener('pointermove', e => {
 
 /** Let go: over the hole it goes to the Recycle Bin, anywhere else it swings back. */
 function letGo(drop: boolean) {
-  const d = live.drag!, b = d.b!, p = b.p, home = project(seat(b));
+  const d = live.drag!, b = d.b!, p = b.p, home = project(seat(b)), all = [b, ...d.crew.keys()], several = d.crew.size > 0;
   live.drag = null;
   stage.classList.remove('drag');
   drawHint();
   if (!p) return;
-  const swing = () => { if (home) b.back = { t: 0, x: p.x - home.x, y: p.y - home.y }; };
+  const swing = () => { for (const o of all) { const h = o === b ? home : project(seat(o)); if (h && o.p) o.back = { t: 0, x: o.p.x - h.x, y: o.p.y - h.y }; } };
   if (!drop || !d.near) return swing();
-  if (d.no) { swing(); toast(b.w.lock === 'windows' ? `${esc(b.w.name)} belongs to Windows, so it stays.` : b.w.lock === 'program' ? `${esc(b.w.name)} is an installed program. Use Uninstall in its panel instead.` : b.w.group ? 'Open it first, and choose what goes.' : `Windows expects to find ${esc(b.w.name)}. You can delete what is inside it.`, 7000); return; }
-  if (b.w.care) { swing(); void remove([b.w]); return; }
+  if (d.no) { swing(); toast(esc(refusal(b.w) ?? 'Choose it in the list, and it goes from there.'), 7000); return; }
+  // a list of ticks can hold more than the picture shows, and the bin can have too little room, so those are read through first
+  if (several && (ticking() || chosen().some(w => w.care) || first(chosen()))) { swing(); review(); return; }
+  if (!several && b.w.care) { swing(); void remove([b.w]); return; }
   // carry on from exactly where it was dropped
-  const { P, X, Y, Z } = eye, x = (p.x - V.W / 2) * 2 / V.H - cam.sx, y = (V.H / 2 - p.y) * 2 / V.H - cam.sy, v = [0, 1, 2].map(i => Z[i] * LENS + X[i] * x + Y[i] * y), t = -P[1] / (v[1] || -1e-3), q: V3 = [P[0] + v[0] * t, 0, P[2] + v[2] * t];
+  const way = new Map(all.map((o, i) => [o, from(o, i)]));
+  const [items, copies] = several ? split(chosen()) : [[b.w], []];
+  void recycle(items, copies, false, o => way.get(o) ?? {});
+}
+/** Sets a planet down on the way into the hole, right under where it is on the screen. */
+function from(b: Body, i: number): Drop & { wait: number } {
+  const p = b.p!, { P, X, Y, Z } = eye, x = (p.x - V.W / 2) * 2 / V.H - cam.sx, y = (V.H / 2 - p.y) * 2 / V.H - cam.sy, v = [0, 1, 2].map(i => Z[i] * LENS + X[i] * x + Y[i] * y), t = -P[1] / (v[1] || -1e-3), q: V3 = [P[0] + v[0] * t, 0, P[2] + v[2] * t];
   b.pos = t > 0 ? at(clamp(Math.hypot(q[0], q[2]), 3.6, 6.4), Math.atan2(q[2], q[0])) : at(4.2, 1.5708 - cam.az);
   const s = project(b.pos) ?? p;
-  void recycle([b.w], [], false, { dur: 2.1, ox: p.x - s.x, oy: p.y - s.y, h0: b.heat, p0: b.pull });
+  return { dur: 2.1 + Math.min(i, 12) * .17, wait: 0, ox: p.x - s.x, oy: p.y - s.y, h0: b.heat, p0: b.pull };
 }
-function cancelDrag() { if (live.drag?.b) letGo(false); live.drag = null; stage.classList.remove('drag'); }
+function cancelDrag() { endLasso(); if (live.drag?.b) letGo(false); live.drag = null; stage.classList.remove('drag'); }
 addEventListener('pointercancel', cancelDrag);
 addEventListener('blur', cancelDrag);
 addEventListener('pointerup', e => {
   const d = live.drag;
   if (!d) return;
   if (d.b) { letGo(true); return; }
+  if (lasso) { endLasso(e.clientX, e.clientY); live.drag = null; stage.classList.remove('drag'); return; }
   if (!moved && !d.onBody && S.view === 'orbit' && e.button === 0) {
     const r = stage.getBoundingClientRect(), [hx, hy, hs] = hole();
     if (S.sel) void go({ sel: null });
+    else if (S.pick.size && !ticking()) { S.pick.clear(); refreshScreen(); }
     else if (Math.hypot(e.clientX - r.left - hx, e.clientY - r.top - hy) < hs * 1.1 && S.sec !== 'well') toSection('well');
   }
   live.drag = null;
   stage.classList.remove('drag');
 });
-addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('contextmenu', e => {
+  e.preventDefault();
+  // the right button also moves the view, and letting go of that is not a question
+  if (moved || asking() || live.drag?.b) return;
+  const t = e.target as Element, w = t.closest('#menu') ? undefined : under(t);
+  if (!w) return closeMenu();
+  // the menu key has no pointer, so the menu opens beside what has the focus
+  const r = t.getBoundingClientRect(), keyed = e.button !== 2 && !e.clientX && !e.clientY;
+  hover(null);
+  void openMenu(keyed ? r.x + 24 : e.clientX, keyed ? r.y + 24 : e.clientY, w);
+});
 addEventListener('dragstart', e => e.preventDefault());
 stage.addEventListener('wheel', e => {
   if ((e.target as Element).closest('#panel,#flat.ex,#ask,#hits')) return;
@@ -216,8 +305,14 @@ stage.addEventListener('wheel', e => {
 /* ---------- keyboard ---------- */
 
 const MODES = ['orbit', 'galaxy', 'explorer', 'treemap'] as const;
+// what has the focus is only framed for somebody who gets around with the keyboard: Windows also hands out focus of its own accord
+const keys = (on: boolean) => document.documentElement.classList.toggle('keys', on);
+addEventListener('keydown', e => { if (!e.ctrlKey && !e.altKey && !e.metaKey && /^(Tab|Arrow.+|Home|End|Enter|Delete|ContextMenu|F10)$/.test(e.key)) keys(true); }, true);
+addEventListener('pointerdown', () => keys(false), true);
 addEventListener('keydown', e => {
   const typing = e.target instanceof Element && e.target.matches('input[type=text]');
+  if (menuOpen()) { menuKey(e); return; }
+  if (typing && (e.target as Element).id === 'goalin') { if (e.key === 'Enter') { const n = goalOf((e.target as HTMLInputElement).value); if (n) void freeUp(n); } else if (e.key === 'Escape') (e.target as HTMLElement).blur(); return; }
   if (e.ctrlKey && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'f')) { e.preventDefault(); if (!asking()) focusSearch(); return; }
   if (e.key === 'F5') { e.preventDefault(); void call('scan', { drive: S.drive }); return; }
   if (live.intro && !e.ctrlKey && !e.altKey) { skipIntro(); return; }
@@ -227,13 +322,17 @@ addEventListener('keydown', e => {
     else if (typing) { if ((e.target as HTMLInputElement).value) clearSearch(); else (e.target as HTMLElement).blur(); }
     else if (searching()) closeHits();
     else if (S.sel) { (document.activeElement as HTMLElement | null)?.blur(); void go({ sel: null }); }
+    else if (S.plan) void freeUp(0);
+    else if (S.pick.size && !ticking()) { S.pick.clear(); refreshScreen(); }
+    else if (tipsShown()) endTips();
     else if (canGoUp()) up();
     else if (S.sec !== 'overview' || S.cat !== null || S.view !== 'orbit') { S.view = 'orbit'; toSection('overview'); }
     return;
   }
   if (asking()) { trap(e); return; }
   if (typing || e.ctrlKey || e.metaKey || e.altKey && e.key !== 'ArrowUp' && e.key !== 'ArrowLeft') return;
-  if (e.key === 'Delete' && S.sel && S.detail && S.detail.guard !== 'no' && !S.detail.uninstall) void remove([S.sel.w]);
+  if (e.key === 'Delete' && !S.sel && S.pick.size) review();
+  else if (e.key === 'Delete' && S.sel && S.detail && S.detail.guard !== 'no' && !S.detail.uninstall) void remove([S.sel.w]);
   else if (e.key === 'Backspace' || e.altKey) { e.preventDefault(); if (canGoUp()) up(); }
   else if (S.view === 'explorer' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); stepLine(e.key === 'ArrowDown' ? 1 : -1); }
   else if (S.view === 'explorer' && e.key === 'Enter' && (e.target as HTMLElement).dataset.key && S.sel?.w.key === (e.target as HTMLElement).dataset.key) { const f = isFolder(S.sel!.w.key); if (f) { e.preventDefault(); enter(f); } }

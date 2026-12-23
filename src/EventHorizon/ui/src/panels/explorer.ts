@@ -72,11 +72,16 @@ function rows() {
   for (let i = first; i < last; i++) {
     const w = X.rows.get(i);
     if (!w) continue;
-    html += `<button class="line item ${S.sel?.w.key === w.key ? 'on' : ''}" style="top:${i * ROW}px" data-row="${i}" data-do="line" data-key="${esc(w.key)}"><span class="name">${w.folder ? icon('folder', CATS[w.cat].color) : markOf(w)}<span title="${esc(w.name)}">${esc(w.name)}</span></span><span class="r">${w.bytes ? amount(w.bytes) : `<span class="mt">${w.online ? 'Online' : say(0)}</span>`}</span><span class="o"><span class="bar" style="display:block"><i style="width:${w.bytes / X.largest * 100}%;background:${CATS[w.cat].color}"></i></span></span><span class="o mt">${esc(w.note ?? '')}</span><span class="mt">${dateAgo(w.days)}</span></button>`;
+    html += `<button class="line item ${S.sel?.w.key === w.key || S.pick.has(w.key) ? 'on' : ''}" style="top:${i * ROW}px" data-row="${i}" data-do="line" data-key="${esc(w.key)}"><span class="name">${w.folder ? icon('folder', CATS[w.cat].color) : markOf(w)}<span title="${esc(w.name)}">${esc(w.name)}</span></span><span class="r">${w.bytes ? amount(w.bytes) : `<span class="mt">${w.online ? 'Online' : say(0)}</span>`}</span><span class="o"><span class="bar" style="display:block"><i style="width:${w.bytes / X.largest * 100}%;background:${CATS[w.cat].color}"></i></span></span><span class="o mt">${esc(w.note ?? '')}</span><span class="mt">${dateAgo(w.days)}</span></button>`;
   }
   if (body.innerHTML !== html) { body.innerHTML = html; if (focus) body.querySelector<HTMLElement>(`[data-row="${focus}"]`)?.focus({ preventScroll: true }); }
 }
 
+/** Every row between two of them that has been read, for choosing a stretch. */
+export function stretch(a: string, b: string): World[] {
+  const at = (k: string) => [...X.rows.entries()].find(([, w]) => w.key === k)?.[0] ?? -1, i = at(a), j = at(b);
+  return i < 0 || j < 0 ? [] : [...X.rows.entries()].filter(([n]) => n >= Math.min(i, j) && n <= Math.max(i, j)).sort((p, q) => p[0] - q[0]).map(([, w]) => w);
+}
 export const lineAt = (key: string) => [...X.rows.values()].find(w => w.key === key);
 export function sortBy(k: string) {
   const sort = k as Sort;
@@ -92,5 +97,4 @@ export function stepLine(by: number) {
   f.querySelector<HTMLElement>(`[data-row="${i}"]`)?.focus({ preventScroll: true });
 }
 export const isFolder = (key: string) => { const w = lineAt(key); return w?.folder ? bodyOf(w) : null; };
-export const refreshExplorer = () => { if (X.shown) void drawExplorer(true); };
 flat().addEventListener('scroll', () => { if (X.shown) rows(); }, { passive: true });

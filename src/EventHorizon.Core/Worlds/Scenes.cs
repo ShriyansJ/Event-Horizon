@@ -18,6 +18,7 @@ public static class Scenes
         {
             Lock = rule.Guard == Guard.No ? rule.Why : null,
             Care = rule.Guard == Guard.Ask,
+            Kept = rules is null || rules.Keep.Paths.Count == 0 ? null : rules.Keep.Has(path) ? "yes" : rules.Keep.Inside(path) is null ? null : "holds",
             Audio = !x.IsFolder(row) && FileTypes.IsAudio(System.IO.Path.GetExtension(file)),
             Online = x.Has(row, NodeFlags.OnlineOnly),
             Hidden = x.Has(row, NodeFlags.Hidden),

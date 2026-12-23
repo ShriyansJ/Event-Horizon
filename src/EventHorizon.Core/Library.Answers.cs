@@ -28,10 +28,27 @@ public sealed record View(string Drive, string Section, string Key, IReadOnlyLis
     public IReadOnlyList<string[]> Links { get; init; } = [];
     /// <summary>False until the drives have been searched for duplicates once.</summary>
     public bool Compared { get; init; }
+    public Difference? Difference { get; init; }
 }
 
+/// <summary>What changed since an earlier scan. What grew is in <see cref="View.Rows"/>.</summary>
+/// <param name="With">The scan it was compared with.</param>
+/// <param name="Net">How much more there is on the drive now, or less.</param>
+/// <param name="Others">The earlier scans there are to choose from, the latest first.</param>
+/// <param name="Shrank">What got smaller. A key that starts with <c>gone:</c> is no longer there at all.</param>
+public sealed record Difference(DateTime With, long Net, IReadOnlyList<DateTime> Others, IReadOnlyList<World> Shrank);
+
+/// <summary>A list that would free a certain amount.</summary>
+/// <param name="Goal">What was asked for.</param>
+/// <param name="Bin">What waits in the Recycle Bin already, which counts.</param>
+/// <param name="Found">The most that can be suggested without touching anything of the person's own.</param>
+/// <param name="Chosen">The keys that together are enough.</param>
+public sealed record Plan(string Drive, long Goal, long Bin, long Found, IReadOnlyList<string> Chosen, IReadOnlyList<Bundle> Tiers);
+
 /// <summary>The figures beside the sections in the sidebar.</summary>
-public sealed record Facts(string Drive, int Large, long Apps, long Copies, long Temporary, long Bin, int BinCount, long Well, bool Compared);
+/// <param name="BinLimit">The most the Recycle Bin may hold.</param>
+/// <param name="Grew">How much more there is than at the scan What Grew compares with. 0 when there is nothing to compare.</param>
+public sealed record Facts(string Drive, int Large, long Apps, long Copies, long Temporary, long Bin, int BinCount, long BinLimit, long Well, long Grew, bool Compared);
 
 /// <summary>A part of the treemap: one category, its largest items, and how much more there is of it.</summary>
 public sealed record MapPart(int Cat, long Bytes, IReadOnlyList<World> Items);

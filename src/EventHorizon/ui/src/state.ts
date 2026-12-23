@@ -1,4 +1,4 @@
-import type { Answers, Body, Crumb, Detail, DriveCard, Facts, Mode, Section, Settings, View, World } from './model';
+import type { Answers, Body, Crumb, Detail, DriveCard, Facts, Mode, Plan, Section, Settings, View, World } from './model';
 
 /** Where the person is, and what they are looking at. */
 export const S = {
@@ -17,18 +17,26 @@ export const S = {
   sel: null as Body | null,
   hover: null as Body | null,
   detail: null as Detail | null,
-  /** Chosen in Gravity Well and in Duplicate Files. Nothing is ever in here unless the person put it there. */
+  /** What is chosen. Nothing is ever in here unless the person put it there, or asked for a list that frees a certain amount. */
   pick: new Map<string, World>(),
   data: null as View | null,
   facts: null as Facts | null,
+  /** Set after "free up 50 GB": how much, how much was free at that moment, and the list that would do it. */
+  plan: null as { goal: number; from: number; data: Plan } | null,
+  /** The earlier scan What Grew compares with, when the person has picked one. */
+  since: '',
   /** Something found by searching that is too small to be in orbit, shown anyway. */
   guest: null as World | null,
   query: '', literal: [] as string[],
   found: null as Answers | null,
   scan: null as { drive: string; files: number; folders: number; bytes: number; at: string; first: boolean } | null,
   compare: null as { done: number; total: number } | null,
-  settings: { motion: true, dim: false, explorerUnits: true, showHidden: true, findDuplicates: true, startWithWindows: false, skip: [] } as Settings,
+  settings: { motion: true, dim: false, explorerUnits: true, showHidden: true, findDuplicates: true, startWithWindows: false, updates: true, skip: [], keep: [] } as Settings,
   version: '',
+  /** A version newer than this one. */
+  newest: '',
+  /** The tips for the first time still have to be shown. */
+  tips: false,
   maximized: false,
 };
 

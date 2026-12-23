@@ -1,6 +1,6 @@
 ; Installs for the person who runs it, so it never asks for an administrator. Nothing is set to start with Windows.
 #ifndef Version
-  #define Version "1.0.0"
+  #define Version "1.1.0"
 #endif
 
 [Setup]

@@ -8,7 +8,7 @@ namespace EventHorizon;
 
 /// <summary>
 /// Everything the page asks for. The interface comes from inside the program, pictures of files come from Windows, and nothing
-/// ever comes from the internet.
+/// on the page ever comes from the internet.
 /// </summary>
 static class Pages
 {

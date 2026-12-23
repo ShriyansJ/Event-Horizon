@@ -4,7 +4,10 @@ import type { V2, V3 } from './math';
 
 export interface World {
   key: string; name: string; file: string; in: string; cat: number; folder: boolean; bytes: number; files: number; days: number;
-  group: boolean; lock?: string; care: boolean; audio: boolean; online: boolean; hidden: boolean; note?: string;
+  group: boolean; lock?: string; care: boolean; kept?: 'yes' | 'holds';
+  /** In What Grew: how many bytes it has gained, or lost when below zero. */
+  by?: number;
+  audio: boolean; online: boolean; hidden: boolean; note?: string;
 }
 export interface DriveCard {
   root: string; label: string; total: number; free: number; system: boolean; removable: boolean; scannedUtc?: string; partial: boolean;
@@ -13,9 +16,12 @@ export interface DriveCard {
 export interface Crumb { name: string; path: string }
 export interface Bundle { id: string; title: string; text: string; act: 'recycle' | 'uninstall' | 'move' | 'windows' | 'copies'; bytes: number; count: number; items: World[] }
 export interface View {
-  drive: string; section: string; key: string; worlds: World[]; bytes: number; count: number; bin: World[]; rows: World[]; bundles: Bundle[]; crumbs: Crumb[]; links: [string, string][]; compared: boolean;
+  drive: string; section: string; key: string; worlds: World[]; bytes: number; count: number; bin: World[]; rows: World[]; bundles: Bundle[]; crumbs: Crumb[]; links: [string, string][]; compared: boolean; difference?: Difference;
 }
-export interface Facts { drive: string; large: number; apps: number; copies: number; temporary: number; bin: number; binCount: number; well: number; compared: boolean }
+export interface Difference { with: string; net: number; others: string[]; shrank: World[] }
+/** A list that would free a certain amount. The first tiers are called safe, likely and yours. */
+export interface Plan { drive: string; goal: number; bin: number; found: number; chosen: string[]; tiers: Bundle[] }
+export interface Facts { drive: string; large: number; apps: number; copies: number; temporary: number; bin: number; binCount: number; binLimit: number; well: number; grew: number; compared: boolean }
 export interface MapPart { cat: number; bytes: number; items: World[] }
 export interface Verdict { level: 'safe' | 'likely' | 'think' | 'keep' | 'uninstall'; title: string; text: string }
 export interface Detail {
@@ -25,7 +31,7 @@ export interface Detail {
 export interface Listing { path: string; crumbs: Crumb[]; count: number; bytes: number; largest: number; from: number; rows: World[] }
 export interface Answers { chips: { said: string; label: string }[]; count: number; bytes: number; hits: World[] }
 export interface Done { outcome: 'Done' | 'Partly' | 'Refused' | 'Changed' | 'Missing' | 'TooBig' | 'BinFull' | 'InUse' | 'Denied' | 'Failed'; text: string; gone: string[]; bytes: number }
-export interface Settings { motion: boolean; dim: boolean; explorerUnits: boolean; showHidden: boolean; findDuplicates: boolean; startWithWindows: boolean; skip: string[] }
+export interface Settings { motion: boolean; dim: boolean; explorerUnits: boolean; showHidden: boolean; findDuplicates: boolean; startWithWindows: boolean; updates: boolean; skip: string[]; keep: string[] }
 
 /* ---------- kinds of file ---------- */
 
@@ -94,5 +100,5 @@ export interface Body {
   last: { v?: boolean; t?: string; o?: number; d?: number; l?: number; ny?: number; text?: string };
 }
 
-export type Section = 'overview' | 'storage' | 'large' | 'apps' | 'dup' | 'temp' | 'bin' | 'settings' | 'well' | 'search';
+export type Section = 'overview' | 'storage' | 'large' | 'apps' | 'dup' | 'temp' | 'grew' | 'bin' | 'settings' | 'well' | 'search';
 export type Mode = 'orbit' | 'galaxy' | 'explorer' | 'treemap';

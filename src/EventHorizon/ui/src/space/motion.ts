@@ -96,7 +96,7 @@ export function moveBodies(dt: number) {
     }
     if (b.pop !== null) { b.pop += dt; const e = clamp(b.pop / .55, 0, 1); size *= mix(.2, 1, easeOut(e)); if (e >= 1) b.pop = null; }
 
-    const p: Projected | null = b.p = project(b.pos), mine = carried === b;
+    const p: Projected | null = b.p = project(b.pos), lead = carried === b, mate = lead ? undefined : live.drag?.crew.get(b), mine = lead || !!mate;
     b.wait = Math.max(0, b.wait - dt);
     if (p && f && f.t > 0) {
       const e = Math.pow(clamp(1 - f.t / f.d * 1.6, 0, 1), 2);
@@ -112,13 +112,14 @@ export function moveBodies(dt: number) {
     if (p && b.back) { b.back.t += dt; const e = Math.exp(-b.back.t * 7) * (1 + b.back.t * 7); p.x += b.back.x * e; p.y += b.back.y * e; if (e < .004) b.back = null; }
     const drag = live.drag;
     if (p && mine && drag) {
-      const w = Math.min(1, dt * 22);
-      drag.gx *= 1 - w; drag.gy *= 1 - w;
-      p.x = drag.mx + drag.gx; p.y = drag.my + drag.gy; p.hid = 0;
+      const w = Math.min(1, dt * (mate ? 11 : 22)), g = mate ?? drag, close = mate ? drag.near ? .84 : 1 : 0;
+      g.gx *= 1 - w; g.gy *= 1 - w;
+      if (drag.crew.size) lab = 0;
+      p.x = drag.mx + g.gx + (mate ? mate.sx * close : 0); p.y = drag.my + g.gy + (mate ? mate.sy * close : 0); p.hid = 0;
       const dx = hx - p.x, dy = hy - p.y, l = Math.hypot(dx, dy) || 1, n = drag.no ? 0 : step(hs * 3.0, hs * .75, l);
-      drag.near = l < hs * 1.32;
-      size *= mix(1.06, .60, n);
-      b.pull = [dx / l, -dy / l, n * .85];
+      if (lead) drag.near = l < hs * 1.32;
+      size *= mix(1.06, .60, n) * (mate ? .72 : 1);
+      b.pull = [dx / l, -dy / l, n * (drag.crew.size ? .5 : .85)];
       b.heat = n * .34;
       p.z = 1;
     }
@@ -126,15 +127,16 @@ export function moveBodies(dt: number) {
     const on = S.view === 'orbit' && b.st !== 'gone' && !!p && !p.hid && !b.wait && !gh;
     let o = on && p ? b.st === 'bin' ? S.sec === 'bin' ? 1 : .62 : Math.min(1, .70 + .30 * Math.max(0, 1.15 - (p.z - eye.hz) / 22)) : 0;
     if (S.sel && S.sel !== b) o *= .46;
-    if (carried && !mine) o *= .55;
+    if (live.tip === 0 && !live.tipOn.includes(b)) o *= .6;
+    if ((carried || live.tip === 2) && !mine) o *= .55;
     if (mine) o = 1;
     if (!f) o *= 1 - .62 * sky.hush;
-    if (b !== S.sel && !mine && p && p.x - b.dia * .7 < 322 && p.y + b.dia * .6 > V.H - 150) o *= .28;
+    if (b !== S.sel && !mine && p && p.x - b.dia * .7 < 322 && p.y + b.dia * .6 > V.H - 172) o *= .28;
     if (b !== S.sel && !mine && p && p.x + b.dia * .7 > V.W - panelWidth() - 130 && p.y + b.dia * .6 > V.H - 56) o *= .28;
     if (vis !== null && S.view === 'orbit') b.op = b.fly ? vis * Math.max(.001, o) : vis; else b.op += (o - b.op) * k;
     b.drawn = !!p && !p.hid;
     if (!p) continue;
-    const hot = b === S.hover || b === S.sel, cap = b === S.sel ? 2.3 : 1.42;
+    const hot = b === S.hover || b === S.sel || b === live.menu || live.tip === 0 && live.tipOn.includes(b), cap = b === S.sel ? 2.3 : 1.42;
     const s = (gh?.m === 'open' ? Math.min(4.6, p.s) : clamp(mine ? 1.1 : p.s, b === S.sel ? 1.4 : .7, cap)) * (b === S.hover ? 1.1 : 1) * (b.st === 'bin' ? mix(1, .62, b.ember) : 1) * size;
     b.k = vis !== null || mine ? mix(b.k || s, s, Math.min(1, dt * 14)) : (b.k || s) + (s - (b.k || s)) * k;
     if (b.fly && b.fly.t <= 0) b.k = s;
@@ -144,7 +146,7 @@ export function moveBodies(dt: number) {
     const e = b.el, c = b.last, resting = V.rate < .12 && !mine;
     const place = resting ? `translate(${Math.round(p.x * V.dpr) / V.dpr}px,${Math.round(p.y * V.dpr) / V.dpr}px)` : `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;
     const op = f && f.t > 0 ? 0 : Math.round(b.op * lab * 50) / 50, seen = op >= .02 || on && b.op > .05, d = b.dia * b.k;
-    const cls = (o > .1 && !f ? 1 : 0) + (hot ? 2 : 0) + (S.sec === 'well' && S.pick.has(b.w.key) ? 4 : 0) + (mine ? 8 : 0) + (mine && drag?.near ? 16 : 0);
+    const cls = (o > .1 && !f ? 1 : 0) + (hot ? 2 : 0) + (S.pick.has(b.w.key) || live.tip === 3 && live.tipOn.includes(b) ? 4 : 0) + (mine ? 8 : 0) + (mine && drag?.near ? 16 : 0);
     if (c.v !== seen) e.style.visibility = (c.v = seen) ? 'visible' : 'hidden';
     if (seen) {
       if (c.t !== place) e.style.transform = c.t = place;
@@ -155,7 +157,7 @@ export function moveBodies(dt: number) {
       c.l = cls;
       e.classList.toggle('live', (cls & 1) > 0); e.classList.toggle('hot', hot); e.classList.toggle('pick', (cls & 4) > 0); e.classList.toggle('held', mine); e.classList.toggle('near', (cls & 16) > 0);
     }
-    b.shown = f || b.fly && b.fly.t < b.fly.d * .5 ? 0 : o;
+    b.shown = f || mate || b.fly && b.fly.t < b.fly.d * .5 ? 0 : o;
   }
   sky.ghosts = sky.ghosts.filter(b => b.gh);
   makeRoom(dt);
@@ -238,8 +240,8 @@ function names(dt: number) {
     if (!(Math.abs((b.last.ny ?? 0) - b.ny) < .03)) { b.last.ny = b.ny; b.el.style.setProperty('--v', b.ny.toFixed(2)); }
   }
   if (V.frame % 8 === 0) {
-    const up = W - pw < 500, boxes: Box[] = [[0, H - 158, 336, H, 0], [0, 0, W, 56, 0], up ? [W - pw - 130, 56, W - pw, 96, 0] : [W - pw - 130, H - 58, W - pw, H, 0]];
-    if (carried && drop.at) boxes.push([drop.at[0] - 104, drop.at[1] - 4, drop.at[0] + 104, drop.at[1] + 44, 0]);
+    const up = W - pw < 500, boxes: Box[] = [[0, H - 180, 336, H, 0], ...(live.tip >= 0 ? [W < 1000 ? [W / 2 - 196, 60, W / 2 + 196, 230, 0] : [W / 2 - 196, H - 170, W / 2 + 196, H, 0]] as Box[] : []), ...(live.bar ? [[...live.bar, 0]] as Box[] : []), [0, 0, W, 56, 0], up ? [W - pw - 130, 56, W - pw, 96, 0] : [W - pw - 130, H - 58, W - pw, H, 0]];
+    if (drop.at) boxes.push([drop.at[0] - 104, drop.at[1] - 4, drop.at[0] + 104, drop.at[1] + 44, 0]);
     const hit = (x: Box, b: Body, m: number, z = 0) => x[0] < 8 || x[2] > W - pw - 8 || x[3] > H - 6 || boxes.some(r => {
       if (r[4] === b) return false;
       const e = r[5] ? z : 0;
@@ -287,12 +289,12 @@ function names(dt: number) {
       g.dk += ((glare(x - q[2] / 2, y - 9, x + q[2] / 2, y + 9) ? 1 : 0) - g.dk) * Math.min(1, dt * 6);
     });
   }
-  if (carried && drop.at) for (const y of [10, 30]) gap(drop.at[0], drop.at[1] + y, 92, 1);
+  if (drop.at) for (const y of [10, 30]) gap(drop.at[0], drop.at[1] + y, 92, 1);
 }
 
 function tip() {
   const t = $('#tip'), h = S.hover;
-  if (!h || h === S.sel || !h.p || S.view !== 'orbit' || live.drag || live.intro || h.fall) { if (t.style.opacity !== '0') t.style.opacity = '0'; return; }
+  if (!h || h === S.sel || live.menu || !h.p || S.view !== 'orbit' || live.drag || live.intro || h.fall) { if (t.style.opacity !== '0') t.style.opacity = '0'; return; }
   const r = h.dia * h.k / 2 * width(h) + 18;
   let x = h.p.x + r;
   if (x + 296 > V.W - panelWidth()) x = h.p.x - r - 288;

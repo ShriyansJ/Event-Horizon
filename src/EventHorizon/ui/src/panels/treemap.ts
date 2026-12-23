@@ -45,7 +45,7 @@ export async function drawTreemap() {
     if (drive !== S.drive || S.view !== 'treemap') return;
     parts = got; of = drive; drawn = '';
   }
-  const pw = panelWidth(), side = 24, top = 64, w = V.W - side - (pw ? pw + 12 : side), h = V.H - top - side, key = [w, h, S.drive, S.sel?.w.key, drawn && of].join();
+  const pw = panelWidth(), side = 24, top = 64, w = V.W - side - (pw ? pw + 12 : side), h = V.H - top - side, key = [w, h, S.drive, S.sel?.w.key, ...S.pick.keys(), drawn && of].join();
   if (key === drawn && !f.hidden) return;
   drawn = key;
   // to scale, an almost empty drive would be one huge blank tile. The hole needs a place to sit, and no more than that
@@ -72,7 +72,7 @@ export async function drawTreemap() {
     const long = Math.max(...name.split(/[\s-]/).map(s => s.length)) * 7 > t.w - (t.w < 110 ? 21 : 27);
     const text = txt ? amount(t.v) + (lines > 0 ? `<span class="nm" style="-webkit-line-clamp:${long ? 1 : Math.min(3, lines)}${long ? ';word-break:break-all' : ''}">${esc(name)}</span>` : '') : '', label = `${esc(name)}, ${say(t.v)}`;
     if (t.hidden) return `<div class="cell rest" title="${label}" style="${box}--c:#5c5f68">${text}</div>`;
-    return t.world ? `<button class="cell ${lg ? 'lg' : ''} ${S.sel?.w.key === t.world.key ? 'on' : ''}" data-do="tile" data-key="${esc(t.world.key)}" aria-label="${label}" title="${label}" style="${box}--c:${CATS[t.cat!].color}">${text}</button>`
+    return t.world ? `<button class="cell ${lg ? 'lg' : ''} ${S.sel?.w.key === t.world.key || S.pick.has(t.world.key) ? 'on' : ''}" data-do="tile" data-key="${esc(t.world.key)}" aria-label="${label}" title="${label}" style="${box}--c:${CATS[t.cat!].color}">${text}</button>`
       : `<button class="cell rest" data-do="category" data-arg="${t.cat}" title="${label}" style="${box}--c:${CATS[t.cat!].color}">${text}</button>`;
   }).join('');
 }

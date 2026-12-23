@@ -55,7 +55,9 @@ public sealed partial class Library
     }
 
     /// <summary>For identical files: each is compared, byte for byte, with one that is staying, right before it goes.</summary>
-    public async Task<Done> RecycleCopies(string[] paths, bool makeRoom, nint owner)
+    public Task<Done> RecycleCopies(string[] paths, bool makeRoom, nint owner) => Copies(paths, (copy, keep) => _actions.RecycleCopy(copy, keep, makeRoom, owner));
+
+    async Task<Done> Copies(string[] paths, Func<Target, string, Task<ActionResult>> remove)
     {
         var gone = new List<string>();
         long bytes = 0;
@@ -66,7 +68,7 @@ public sealed partial class Library
             var target = TargetsOf([path], out long size).FirstOrDefault();
             if (target is null) continue;
             if (_copies.GroupOf(path)?.Paths.FirstOrDefault(p => !leaving.Contains(p) && File.Exists(p)) is not { } keep) { text = "At least one copy has to stay."; continue; }
-            var r = await _actions.RecycleCopy(target, keep, makeRoom, owner);
+            var r = await remove(target, keep);
             if (r.Outcome == Outcome.Done) { gone.AddRange(r.Gone); bytes += size; continue; }
             text = r.Text;
             if (r.Outcome is Outcome.TooBig or Outcome.BinFull) { After(new ActionResult(Outcome.Partly, text, gone), bytes); return new(r.Outcome.ToString(), text, gone, bytes); }
@@ -74,17 +76,32 @@ public sealed partial class Library
         return After(new ActionResult(gone.Count == 0 ? Outcome.Failed : text.Length == 0 ? Outcome.Done : Outcome.Partly, text, gone), bytes);
     }
 
-    public async Task<Done> DeleteForGood(string[] keys, nint owner)
+    /// <param name="copies">Of identical files, which are compared once more like on the way to the bin.</param>
+    public async Task<Done> DeleteForGood(string[] keys, string[] copies, nint owner)
     {
-        var targets = TargetsOf(keys, out long bytes);
-        return After(await _actions.DeleteForGood(targets, owner), bytes);
+        var done = new Done(nameof(Outcome.Done), "", [], 0);
+        if (keys.Length > 0)
+        {
+            var targets = TargetsOf(keys, out long bytes);
+            done = After(await _actions.DeleteForGood(targets, owner), bytes);
+        }
+        if (copies.Length == 0 || done.Outcome != nameof(Outcome.Done)) return done;
+        var also = await Copies(copies, (copy, keep) => _actions.DeleteCopyForGood(copy, keep, owner));
+        return also with { Gone = [.. done.Gone, .. also.Gone], Bytes = done.Bytes + also.Bytes };
     }
 
     public async Task<Done> Move(string[] keys, string folder, nint owner)
     {
         var targets = TargetsOf(keys, out long bytes);
         var done = After(await _actions.Move(targets, folder, owner), bytes);
-        if (done.Gone.Count > 0) ScanSoon(Path.GetPathRoot(folder)!);
+        if (done.Gone.Count > 0)
+        {
+            ScanSoon(Path.GetPathRoot(folder)!);
+            // the keep list is about the things on it, not about where they were
+            string Now(string kept) => done.Gone.FirstOrDefault(g => kept.Equals(g, StringComparison.OrdinalIgnoreCase) || kept.StartsWith(g + "\\", StringComparison.OrdinalIgnoreCase)) is { } g ? Path.Join(folder, Path.GetFileName(g)) + kept[g.Length..] : kept;
+            string[] kept = [.. Settings.Keep.Select(Now)];
+            if (!kept.SequenceEqual(Settings.Keep)) Change(Settings with { Keep = kept });
+        }
         return done;
     }
 
@@ -113,6 +130,7 @@ public sealed partial class Library
         d.Unsaved = true;
         d.Advice = null;
         d.Sorted = null;
+        d.Growth = null;
         if (d.Index is not null) d.Picker = new Picker(d.Index, _known);
     }
 
@@ -229,6 +247,9 @@ public sealed partial class Library
                 var known = KnownPlaces.Read();
                 var x = IndexFile.Load(d.File);
                 var picker = x is null ? null : new Picker(x, known);
+                // the scan before this one, from a version that kept no history yet, is the first thing to compare with
+                if (d.Index is { Partial: false } was && Snapshot.All(d.File).Count == 0) Remember(was, d.File);
+                if (x is { Partial: false }) Remember(x, d.File);
                 lock (_gate)
                 {
                     _known = known;
@@ -237,7 +258,7 @@ public sealed partial class Library
                     {
                         // anything deleted while the scan was running may have been read before it went
                         bool changed = d.Index is { } old && CarryOver(old, x);
-                        (d.Index, d.Picker, d.Advice, d.Sorted) = (x, picker, null, null);
+                        (d.Index, d.Picker, d.Advice, d.Sorted, d.Growth) = (x, picker, null, null, null);
                         d.Unsaved = false;
                         if (changed) Stale(d);
                     }
@@ -255,6 +276,12 @@ public sealed partial class Library
         if (_closing.IsCancellationRequested) return;
         Told?.Invoke("scanned", new { drive = root, how = end.T, text = end.Text, partial = d.Index?.Partial ?? false });
         if (compare && end.T == "saved") await Compare();
+    }
+
+    void Remember(DriveIndex x, string file)
+    {
+        try { Snapshot.Keep(file, Snapshot.Of(x, Settings.Skip)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* What Grew has one scan less to compare with */ }
     }
 
     static bool CarryOver(DriveIndex old, DriveIndex fresh)

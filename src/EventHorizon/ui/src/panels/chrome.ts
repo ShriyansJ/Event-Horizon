@@ -9,12 +9,12 @@ import { canGoUp } from '../app';
 
 const $$ = (s: string) => [...document.querySelectorAll<HTMLElement>(s)];
 export const SECTIONS: ([Section, string] | null)[] = [
-  ['overview', 'Overview'], ['storage', 'My Storage'], ['large', 'Large Files'], ['apps', 'Applications'], ['dup', 'Duplicate Files'], ['temp', 'Temporary Files'], ['bin', 'Recently Deleted'], null, ['well', 'Gravity Well'], ['settings', 'Settings'],
+  ['overview', 'Overview'], ['storage', 'My Storage'], ['large', 'Large Files'], ['apps', 'Applications'], ['dup', 'Duplicate Files'], ['temp', 'Temporary Files'], ['grew', 'What Grew'], ['bin', 'Recently Deleted'], null, ['well', 'Gravity Well'], ['settings', 'Settings'],
 ];
 export const nameOf = (s: Section) => s === 'search' ? 'Search' : SECTIONS.find(x => x?.[0] === s)?.[1] ?? '';
 const some = (bytes: number) => bytes > 0 ? figure(bytes) : '';
 const FIGURES: Partial<Record<Section, (f: Facts) => string>> = {
-  large: f => f.large ? count(f.large) : '', apps: f => some(f.apps), dup: f => some(f.copies), temp: f => some(f.temporary), bin: f => some(f.bin), well: f => some(f.well),
+  large: f => f.large ? count(f.large) : '', apps: f => some(f.apps), dup: f => some(f.copies), temp: f => some(f.temporary), grew: f => Math.abs(f.grew) < 50 << 20 ? '' : (f.grew < 0 ? '−' : '+') + figure(Math.abs(f.grew)), bin: f => some(f.bin), well: f => some(f.well),
 };
 
 $('#nav').insertAdjacentHTML('beforeend', SECTIONS.map(s => s ? `<button data-do="section" data-arg="${s[0]}" class="${s[0]}" title="${s[1]}">${icon(s[0])}<span>${s[1]}</span><span class="m"></span></button>` : '<div class="gap"></div>').join(''));
@@ -26,9 +26,10 @@ export function drawChrome() {
     const s = b.dataset.arg as Section, on = s === S.sec;
     b.classList.toggle('on', on);
     if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
-    const html = s === 'storage' ? c ? percent(c.total - c.free, c.total, 0) + '<i>%</i>' : '' : S.facts ? FIGURES[s]?.(S.facts) ?? '' : '', e = b.lastElementChild!;
+    const html = s === 'storage' ? c ? percent(c.total - c.free, c.total, 0) + '<i>%</i>' : '' : s === 'settings' ? S.newest ? '<i class="new">Update</i>' : '' : S.facts ? FIGURES[s]?.(S.facts) ?? '' : '', e = b.lastElementChild!;
     if (e.innerHTML !== html) e.innerHTML = html;
   }
+  $('#nav .settings').classList.toggle('fresh', !!S.newest);
   const at = $('#nav .on') as HTMLElement | null;
   $('#mark').style.opacity = at ? '1' : '0';
   if (at) $('#mark').style.transform = `translateY(${at.offsetTop + (at.offsetHeight - 36) / 2 + 1}px)`;
@@ -57,6 +58,7 @@ export function besidePanel() {
   top.classList.toggle('tight', free < 760);
   top.classList.toggle('mini', free < 500);
   top.classList.toggle('snug', free < 960);
+  Object.assign($('#toast').style, { left: free / 2 + 'px', maxWidth: Math.min(520, free - 32) + 'px' });
   $<HTMLInputElement>('#q').placeholder = free < 760 ? 'Search' : 'Search everything';
 }
 
@@ -123,7 +125,7 @@ function readout() {
   $$('#ticks i').forEach((t, i) => { const color = i < all ? colors[i] ?? '#5c5f68' : ''; if (t.dataset.c !== color) { t.dataset.c = color; t.style.background = color; } t.className = i < all && i >= all - go ? 'go' : ''; });
   $('#read .n i').textContent = `used of ${say(c.total)}`;
   const html = picked ? `<span class="m">${percent(used, c.total)}%</span> now, <span class="m">${percent(used - picked - bin, c.total)}%</span> after your selection`
-    : `<span class="m">${percent(used, c.total)}%</span> occupied, <span class="m">${say(c.free)}</span> free${bin ? `<br>${amount(bin)} waiting in the Recycle Bin` : ''}`;
+    : `<span class="m">${percent(used, c.total)}%</span> occupied, <span class="m">${say(c.free)}</span> free${bin ? `<br>${amount(bin)} waiting in the Recycle Bin` : ''}${c.scannedUtc && S.sec !== 'well' ? '<br><button data-do="goal" data-arg="ask">Free up space…</button>' : ''}`;
   if ($('#read p').innerHTML !== html) $('#read p').innerHTML = html;
 }
 

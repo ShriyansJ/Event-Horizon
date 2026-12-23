@@ -24,6 +24,16 @@ public sealed class Sandbox : IDisposable
         return p;
     }
 
+    /// <summary>A file that takes up room without anything being written into it, so a large one costs no time.</summary>
+    public string Room(string name, long bytes)
+    {
+        string p = System.IO.Path.Join(Path, name);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(p)!);
+        using var f = System.IO.File.Create(p);
+        f.SetLength(bytes);
+        return p;
+    }
+
     public DriveIndex Scan(int threads = 4)
     {
         var w = new Walker(Path + "\\");

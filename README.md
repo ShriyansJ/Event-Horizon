@@ -4,9 +4,39 @@
 
 A storage manager for Windows whose whole interface is a black hole. The files, folders and apps on your drives orbit it as planets: the larger the planet, the more space it takes, and the closer it is, the longer it has gone unchanged. Drag one into the hole and it goes to the Recycle Bin.
 
+![Three planets are chosen, dragged into the black hole together, and land in the Recycle Bin. Then the app is asked to free up 50 GB.](docs/clip.webp)
+
+*The interface is the real one. The files in these pictures are invented, so that nobody's own files are on show.*
+
 ## Open it
 
 Download the installer from the [latest release](../../releases/latest) and run it. It needs 64-bit Windows 10 or 11 and no administrator rights. The installer isn't signed, so Windows may warn that it comes from an unknown publisher.
+
+## What it does
+
+- **Frees up the amount you ask for.** Say 50 GB, and it ticks the safest things that add up to it. You look through the list and decide.
+- **Takes several things at once.** Hold Ctrl and click planets, or draw a box around them, then drag one into the hole and they all go.
+- **Shows what grew.** Compare a drive with yesterday, last week or last month.
+- **Keeps what you want kept.** Anything on your keep list is never suggested.
+- **Finds identical files**, old installers, caches, leftovers and large things you haven't touched in years.
+- **Shows the same drive in other ways:** as galaxies by type, as a list, or as a map of blocks.
+
+| Free up space | What grew |
+| --- | --- |
+| ![A list of safe things to delete that add up to 25 GB](docs/free-up.webp) | ![The folders that gained the most in the last seven days](docs/what-grew.webp) |
+| **Right-click a planet** | **Galaxies by type** |
+| ![The menu for a planet: look inside, show in File Explorer, keep, move, delete](docs/menu.webp) | ![Pictures, videos, games and the rest, each as a galaxy](docs/galaxy.webp) |
+
+## What it will and won't do to your files
+
+- It never deletes anything by itself.
+- What you delete goes to the Recycle Bin, where you can restore it. Emptying the bin always asks first, and so does deleting something the bin has no room for.
+- Windows' own files and installed programs can't be thrown in. Programs are removed with their own uninstaller.
+- When files are identical, one of them always stays.
+
+## Privacy
+
+What the app finds on your drives stays on your PC, together with its settings and the last scan, in `%LocalAppData%\EventHorizon`. The app goes online for one thing: once a day it asks GitHub whether there is a newer version. It sends nothing about you or your files, and you can turn it off in Settings.
 
 ## Build it
 
@@ -17,14 +47,18 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and [Node.js](
 | Start it | `dotnet run --project src/EventHorizon -c Release` |
 | Run the tests | `dotnet run --project tests/EventHorizon.Tests -c Release` |
 | Make `dist\app` and the installer | `dotnet build installer` |
+| Make the pictures on this page | `node docs/example/record.mjs` |
 
 ## Where things are
 
 - `src/EventHorizon.Core` reads the drives, sorts what it finds, looks for identical files, and is the only part that changes files. `Files/Protection.cs` decides what may be deleted or moved.
 - `src/EventHorizon` is the window. `ui/src` is the interface in TypeScript, and `ui/src/space` draws the hole and the planets.
 - `tests` holds the checks. They only ever delete files they made themselves.
+- `docs/example` holds the invented files for the pictures. The app never loads them.
 - `design` keeps the mock-ups the app was built from.
 
-The app keeps its settings and the last scan in `%LocalAppData%\EventHorizon`. Nothing leaves the PC.
+## Licence
+
+[MIT](LICENSE): use, change and share it as you like. The typeface, Geist, has a licence of its own, the SIL Open Font License, which comes with the app as `fonts-license.txt`.
 
 Created in [T3 Code](https://t3.codes).

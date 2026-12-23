@@ -24,6 +24,8 @@ public sealed partial class Library : IDisposable
         public DriveIndex? Index;
         public Picker? Picker;
         public List<SuggestionGroup>? Advice;
+        /// <summary>The comparison with an earlier scan that was asked for last.</summary>
+        public (DateTime With, long Used, List<Change> Grew, List<Change> Shrank)? Growth;
         public bool Unsaved;
         public (string Path, string Sort, bool Down, string Find, int[] Rows)? Sorted;
     }
@@ -49,7 +51,7 @@ public sealed partial class Library : IDisposable
         Directory.CreateDirectory(folder);
         Settings = Settings.Load(Path.Join(folder, "settings.json"));
         _known = KnownPlaces.Read();
-        _rules = new Protection(_known, own);
+        _rules = new Protection(_known, own, new KeepList(Settings.Keep));
         _actions = new FileActions(_rules);
         _copies = DuplicateSet.Load(CopiesPath);
         foreach (var d in Present()) _drives[d.Name] = new Drive(d.Name) { File = FileOf(d.Name) };
@@ -111,7 +113,8 @@ public sealed partial class Library : IDisposable
     /// <param name="cat">Only this category.</param>
     /// <param name="folder">The folder to look inside, or null for the whole drive.</param>
     /// <param name="skip">How many of the largest to pass over: opening "smaller items" shows the next ones.</param>
-    public View Open(string root, string section, int? cat = null, string? folder = null, int skip = 0, int most = Scenes.Most)
+    /// <param name="since">Which earlier scan What Grew compares with, or null for the usual one.</param>
+    public View Open(string root, string section, int? cat = null, string? folder = null, int skip = 0, int most = Scenes.Most, DateTime? since = null)
     {
         most = Math.Clamp(most, 3, Scenes.Most);
         lock (_gate)
@@ -140,6 +143,8 @@ public sealed partial class Library : IDisposable
                     return new View(root, section, "apps:" + skip, scene.Worlds) { Rows = rows, Count = scene.Files, Bytes = scene.Bytes };
                 case "dup":
                     return Copies(d, now, most);
+                case "grew":
+                    return Grown(d, since, now, Math.Min(most, 9));
                 case "temp":
                     var left = AdviceFor(d).Where(Leftover).ToList();
                     return Suggested(d, section, left, now, most);
@@ -221,12 +226,12 @@ public sealed partial class Library : IDisposable
         {
             var d = Of(root);
             var bin = RecycleBin.List(root);
-            if (d.Index is not { } x) return new Facts(root, 0, 0, 0, 0, bin.Sum(b => b.Bytes), bin.Count, 0, _copies.Checked);
+            if (d.Index is not { } x) return new Facts(root, 0, 0, 0, 0, bin.Sum(b => b.Bytes), bin.Count, RecycleBin.Space(root).Limit, 0, 0, _copies.Checked);
             int large = 0;
             for (int i = 1; i < x.Length; i++) if (x.Size(i) >= 1L << 30 && !x.IsFolder(i) && !x.IsGone(i) && !InBin(x, i)) large++;
             var advice = AdviceFor(d);
             long copies = _copies.Groups.Sum(g => g.Extra.Where(p => p.StartsWith(root, StringComparison.OrdinalIgnoreCase)).Select(x.Find).Where(r => r > 0 && !x.IsGone(r)).Sum(x.Size));
-            return new Facts(root, large, x.ByCategory[(int)Category.Apps], copies, advice.Where(Leftover).Sum(g => g.Bytes), bin.Sum(b => b.Bytes), bin.Count, advice.Where(g => g.Act == "recycle").Sum(g => g.Bytes), _copies.Checked);
+            return new Facts(root, large, x.ByCategory[(int)Category.Apps], copies, advice.Where(Leftover).Sum(g => g.Bytes), bin.Sum(b => b.Bytes), bin.Count, RecycleBin.Space(root).Limit, advice.Where(g => g.Act == "recycle").Sum(g => g.Bytes), NetGrowth(d), _copies.Checked);
         }
     }
 
@@ -413,9 +418,11 @@ public sealed partial class Library : IDisposable
     {
         lock (_gate)
         {
+            bool kept = !settings.Keep.SequenceEqual(Settings.Keep);
             Settings = settings;
             settings.Save(Path.Join(_folder, "settings.json"));
-            foreach (var d in _drives.Values) d.Sorted = null;
+            foreach (var d in _drives.Values) { d.Sorted = null; if (kept) d.Advice = null; }
+            if (kept) _actions.Rules = _rules = _rules.With(new KeepList(settings.Keep));
         }
     }
 

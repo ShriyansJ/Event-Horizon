@@ -19,7 +19,7 @@ public class LibraryTests
     static string Root(Sandbox s) => Path.GetPathRoot(s.Path)!;
 
     /// <summary>Everything on the drive that is not on the way to the sandbox.</summary>
-    static string[] AllBut(Sandbox s)
+    internal static string[] AllBut(Sandbox s)
     {
         var skip = new List<string>();
         for (var d = new DirectoryInfo(s.Path); d.Parent is { } up; d = up)
@@ -125,9 +125,10 @@ public class LibraryTests
         using var s = new Sandbox();
         using var data = new Sandbox();
         string a = s.File("a.bin", 1_500_000, 5), b = s.File("b.bin", 1_500_000, 5), c = s.File("c.bin", 1_500_000, 5);
-        new DuplicateSet { Checked = true, Groups = [new DuplicateGroup("x", 1_500_000, 1_500_000, a, [b, c])] }.Save(Path.Join(data.Path, "duplicates.json"));
+        string e = s.File("e.bin", 1_400_000, 6), f = s.File("f.bin", 1_400_000, 6);
+        new DuplicateSet { Checked = true, Groups = [new DuplicateGroup("x", 1_500_000, 1_500_000, a, [b, c]), new DuplicateGroup("y", 1_400_000, 1_400_000, e, [f])] }.Save(Path.Join(data.Path, "duplicates.json"));
         using var library = Open(s, data);
-        Assert.Equal(3, library.Open(Root(s), "dup").Bundles.Single().Count);
+        Assert.Equal(3, library.Open(Root(s), "dup").Bundles[0].Count);
 
         var all = await library.RecycleCopies([a, b, c], false, 0);
         Assert.Empty(all.Gone);
@@ -143,6 +144,12 @@ public class LibraryTests
         Assert.Equal([b], two.Gone);
         Assert.True(File.Exists(a) && File.Exists(c));
         Assert.Equal(1, library.PutBack([b]));
+
+        // the same holds for deleting without the bin
+        Assert.Empty((await library.DeleteForGood([], [e, f], 0)).Gone);
+        Assert.Empty((await library.DeleteForGood([], [c], 0)).Gone);
+        Assert.Equal([f], (await library.DeleteForGood([], [f], 0)).Gone);
+        Assert.True(File.Exists(a) && File.Exists(c) && File.Exists(e) && !File.Exists(f));
     }
 
     [Fact]
@@ -187,6 +194,53 @@ public class LibraryTests
         Assert.Equal(s.Path, library.List(Path.Join(s.Path, "n00.txt"), "size", true, 0, 5, null).Path);
     }
 
+    [Fact]
+    public async Task What_is_kept_needs_a_yes()
+    {
+        using var s = new Sandbox();
+        using var data = new Sandbox();
+        string a = s.File(@"mine\a.bin", 1_000_000), b = s.File("b.bin", 1_000_000), folder = Path.Join(s.Path, "mine");
+        using (var library = Open(s, data))
+        {
+            Assert.Null(library.Describe(a).World.Kept);
+            library.Keep([a], true);
+            Assert.Equal(("yes", "holds", null), (library.Describe(a).World.Kept, library.Describe(folder).World.Kept, library.Describe(b).World.Kept));
+            Assert.Equal("keep", library.Describe(a).Verdict!.Level);
+            foreach (var key in new[] { a, folder })
+            {
+                var no = await library.Recycle([b, key], confirmed: false, makeRoom: false, 0);
+                Assert.Equal(("Refused", 0), (no.Outcome, no.Gone.Count));
+            }
+            Assert.True(File.Exists(a) && File.Exists(b));
+            // the folder covers what is in it, so only the folder stays on the list
+            library.Keep([folder], true);
+            library.Keep([a], true);
+            Assert.Equal([folder], library.Settings.Keep);
+        }
+        using var again = new Library(data.Path, null, null);
+        Assert.Equal("yes", again.Describe(a).World.Kept);
+        again.Keep([folder], false);
+        Assert.Null(again.Describe(a).World.Kept);
+        var gone = await again.Recycle([a], confirmed: false, makeRoom: false, 0);
+        Assert.Equal("Done", gone.Outcome);
+        Assert.Equal(1, again.PutBack([a]));
+    }
+
+    [Fact]
+    public async Task Several_go_together_and_come_back_together()
+    {
+        using var s = new Sandbox();
+        using var data = new Sandbox();
+        string[] all = [s.File("one.bin", 900_000), s.File("two.bin", 800_000), s.File(@"three\3.bin", 700_000)];
+        string[] keys = [all[0], all[1], Path.Join(s.Path, "three")];
+        using var library = Open(s, data);
+        var r = await library.Recycle(keys, confirmed: false, makeRoom: false, 0);
+        Assert.Equal(("Done", 3), (r.Outcome, r.Gone.Count));
+        Assert.DoesNotContain(all, File.Exists);
+        Assert.Equal(3, library.PutBack([.. r.Gone]));
+        Assert.All(all, f => Assert.True(File.Exists(f)));
+    }
+
     /* ---------- the scanner, as a process of its own ---------- */
 
     static string App()
@@ -214,6 +268,33 @@ public class LibraryTests
         s.File("second.bin", 1_000_000);
         await library.Scan(Root(s));
         Assert.Equal(["first.bin", "second.bin"], Names(library.Open(Root(s), "overview", folder: s.Path)));
+    }
+
+    [Fact]
+    public async Task Knows_what_grew_since_the_scan_before()
+    {
+        using var s = new Sandbox();
+        using var data = new Sandbox();
+        s.Room(@"films\old.mp4", 30 << 20);
+        string left = s.Room(@"work\old.bin", 40 << 20);
+        new Settings { Skip = AllBut(s), FindDuplicates = false }.Save(Path.Join(data.Path, "settings.json"));
+        // as the first version left it: a scan, and no history
+        ScanInto(s, data);
+        using var library = new Library(data.Path, null, new ScanClient(App()));
+        Assert.Null(library.Open(Root(s), "grew").Difference);
+        Assert.Equal(0, library.Facts(Root(s)).Grew);
+        await Task.Delay(1600, TestContext.Current.CancellationToken);
+        s.Room(@"films\new.mp4", 90 << 20);
+        File.Delete(left);
+        await library.Scan(Root(s));
+        var v = library.Open(Root(s), "grew");
+        // the sandbox is in the Temp folder, which is one thing: 90 MB came and 40 MB went
+        Assert.Equal((KnownPlaces.Read().Temp, 50L << 20), (v.Rows[0].Key, v.Rows[0].By));
+        Assert.Equal(v.Rows[0].Key, v.Worlds[0].Key);
+        Assert.Empty(v.Difference!.Shrank);
+        Assert.Single(v.Difference.Others);
+        Assert.InRange(v.Difference.Net, 49L << 20, 52L << 20);
+        Assert.Equal(v.Difference.Net, library.Facts(Root(s)).Grew);
     }
 
     [Fact]

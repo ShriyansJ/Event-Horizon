@@ -30,10 +30,10 @@ export function swallow(b: Body) {
 }
 
 /** Into the Recycle Bin: they fall in, and come back as embers in the closest orbit. */
-export function fallIn(list: Body[], o: Way = {}) {
+export function fallIn(list: Body[], o: Way | ((b: Body) => Way) = {}) {
   list.forEach((b, i) => {
     b.st = 'bin'; b.wait = 0;
-    if (animated() && b.p && b.op > .05 && sky.shown.includes(b)) sendIn(b, { dur: 2.7, wait: i * .32, ...o });
+    if (animated() && b.p && b.op > .05 && sky.shown.includes(b)) sendIn(b, { dur: 2.7, wait: i * .32, ...(typeof o === 'function' ? o(b) : o) });
   });
 }
 

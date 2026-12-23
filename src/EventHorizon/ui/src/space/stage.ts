@@ -28,6 +28,12 @@ export const live = {
   dive: null as { t: number; d: number; pos: V3; z: number } | null,
   intro: null as { t: number } | null,
   drag: null as Drag | null,
+  /** The planet a menu is open for. */
+  menu: null as Body | null,
+  /** Which of the first tips is showing, and the planets it points at. */
+  tip: -1, tipOn: [] as Body[],
+  /** Where the bar with what is chosen lies over the picture. */
+  bar: null as [number, number, number, number] | null,
   /** The tile of the treemap that the hole sits in. */
   free: null as { x: number; y: number; w: number; h: number } | null,
   /** A flare in the disc where something has just gone in. */
@@ -42,6 +48,8 @@ export interface Drag {
   /** The planet under the pointer when it went down, and the one now being carried. */
   under: Body | null; b: Body | null;
   gx: number; gy: number; mx: number; my: number; no: boolean; near: boolean;
+  /** The others that are chosen, which come along: how far each still has to go to its place beside the first. */
+  crew: Map<Body, { gx: number; gy: number; sx: number; sy: number }>;
 }
 
 export interface Camera { P: V3; X: V3; Y: V3; Z: V3; hz: number; hx: number; hy: number; sh: number }

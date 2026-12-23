@@ -12,7 +12,7 @@ public enum Guard
     No,
 }
 
-/// <param name="Why"><c>windows</c>, <c>program</c>, <c>place</c> or <c>self</c>.</param>
+/// <param name="Why"><c>windows</c>, <c>program</c>, <c>place</c>, <c>self</c> or <c>keep</c>.</param>
 public readonly record struct Ruling(Guard Guard, string Why, string Text)
 {
     public static readonly Ruling Free = new(Guard.Free, "", "");
@@ -21,9 +21,12 @@ public readonly record struct Ruling(Guard Guard, string Why, string Text)
 /// <summary>
 /// What may be deleted or moved. Every action goes through here, below the interface, so no screen can forget to check.
 /// </summary>
-public sealed class Protection(KnownPlaces known, string? own = null)
+public sealed class Protection(KnownPlaces known, string? own = null, KeepList? keep = null)
 {
-    public Protection With(KnownPlaces fresh) => new(fresh, own);
+    /// <summary>What the person wants to keep.</summary>
+    public KeepList Keep { get; } = keep ?? KeepList.Empty;
+    public Protection With(KnownPlaces fresh) => new(fresh, own, Keep);
+    public Protection With(KeepList list) => new(known, own, list);
 
     static bool Same(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
     static bool Under(string path, string folder) => path.Length > folder.TrimEnd('\\').Length && path.StartsWith(folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
@@ -61,6 +64,9 @@ public sealed class Protection(KnownPlaces known, string? own = null)
         if (users is not null && Under(path, users) && !Under(path, known.Profile)) return new(Guard.No, "place", "This belongs to another person who uses this PC.");
 
         if (own is not null && Holds(path, own)) return new(Guard.No, "self", "Event Horizon is inside this folder.");
+
+        if (Keep.Has(path)) return new(Guard.Ask, "keep", "You put this on your keep list.");
+        if (Keep.Inside(path) is { } kept) return new(Guard.Ask, "keep", $"{System.IO.Path.GetFileName(kept)}, which is on your keep list, is inside this folder.");
 
         if (Under(path, known.Temp)) return Ruling.Free;
         if (owner is not null) return new(Guard.Ask, "program", $"This is inside {owner.Name}, which may stop working without it.");

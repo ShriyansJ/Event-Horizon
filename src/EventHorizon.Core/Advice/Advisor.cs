@@ -23,6 +23,15 @@ public sealed partial class Advisor(DriveIndex x, KnownPlaces known, Picker pick
 
     readonly uint _now = Stamp.Now;
     readonly HashSet<int> _taken = [];
+    /// <summary>What the person wants to keep, and the folders that hold any of it.</summary>
+    readonly HashSet<int> _kept = [.. protection.Keep.Paths.Select(x.Find).Where(r => r > 0)], _holdsKept = Above(x, protection.Keep);
+
+    static HashSet<int> Above(DriveIndex x, KeepList keep)
+    {
+        var above = new HashSet<int>();
+        foreach (var p in keep.Paths) if (x.Find(p) is > 0 and var row) for (int i = x.Parent(row); i > 0 && above.Add(i); i = x.Parent(i)) { }
+        return above;
+    }
 
     int Days(uint t) => Stamp.DaysAgo(t, _now);
 
@@ -36,8 +45,8 @@ public sealed partial class Advisor(DriveIndex x, KnownPlaces known, Picker pick
 
     bool Free(int row)
     {
-        if (x.IsGone(row) || x.Has(row, NodeFlags.Link)) return false;
-        for (int i = row; i > 0; i = x.Parent(i)) if (_taken.Contains(i)) return false;
+        if (x.IsGone(row) || x.Has(row, NodeFlags.Link) || _holdsKept.Contains(row)) return false;
+        for (int i = row; i > 0; i = x.Parent(i)) if (_taken.Contains(i) || _kept.Contains(i)) return false;
         return true;
     }
 
@@ -69,7 +78,7 @@ public sealed partial class Advisor(DriveIndex x, KnownPlaces known, Picker pick
     /// </summary>
     IEnumerable<int> Aged(int folder, int days)
     {
-        if (Days(Newest(folder)) >= days) return [folder];
+        if (Days(Newest(folder)) >= days && !_holdsKept.Contains(folder)) return [folder];
         return Children(folder).Take(4000).Where(c => Days(Newest(c)) >= days).Take(400);
     }
 
@@ -151,7 +160,7 @@ public sealed partial class Advisor(DriveIndex x, KnownPlaces known, Picker pick
     {
         foreach (var g in duplicates.Groups)
             foreach (var path in g.Extra)
-                if (x.Find(path) is > 0 and var row && Free(row) && protection.Check(path).Guard == Guard.Free) yield return One(row, "Also in " + (Path.GetDirectoryName(g.Keep) ?? g.Keep));
+                if (x.Find(path) is > 0 and var row && Free(row) && protection.Check(path).Guard == Guard.Free) yield return One(row, "Also in " + (Path.GetDirectoryName(g.Keep) ?? g.Keep)) with { Unsure = !DuplicateFinder.Careless(path, g.Keep, known) };
     }
 
     IEnumerable<Suggestion?> Downloads()
@@ -213,7 +222,7 @@ public sealed partial class Advisor(DriveIndex x, KnownPlaces known, Picker pick
 
     IEnumerable<Suggestion?> Games() =>
         from u in picker.Units
-        where u.Bytes >= 300 * MB && known.Installed.TryGetValue(x.Path(u.Row), out var p) && p.Kind == PlaceKind.Game && Days(x.FolderTouched(u.Row)) >= 365
+        where u.Bytes >= 300 * MB && known.Installed.TryGetValue(x.Path(u.Row), out var p) && p.Kind == PlaceKind.Game && Free(u.Row) && Days(x.FolderTouched(u.Row)) >= 365
         select One(u.Row, known.Installed[x.Path(u.Row)].Source);
 
     IEnumerable<Suggestion?> Movable(long room) =>
@@ -243,6 +252,8 @@ public sealed partial class Advisor(DriveIndex x, KnownPlaces known, Picker pick
         if (rule.Why == "windows") return new("keep", "Keep it", path.Contains(@"\SoftwareDistribution\Download", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Windows.old", StringComparison.OrdinalIgnoreCase)
             ? "Windows made this, and its own cleanup can remove it: Settings, System, Storage." : "This is part of Windows, so the app leaves it alone.");
         if (rule.Why == "self") return new("keep", "Keep it", rule.Text);
+        if (protection.Keep.Has(path)) return new("keep", "Keep it", "You put this on your keep list, so the app never suggests it.");
+        if (protection.Keep.Inside(path) is { } kept) return new("think", "Think first", $"{Path.GetFileName(kept)}, which is on your keep list, is inside this folder.");
         var owner = known.Owner(path);
         if (owner is { Kind: PlaceKind.Game }) return new("uninstall", "Uninstall it instead", $"You can download {owner.Name} again{(owner.Source is "Windows" ? "" : " from " + owner.Source)}. Uninstalling it properly leaves nothing behind.");
 
@@ -260,7 +271,8 @@ public sealed partial class Advisor(DriveIndex x, KnownPlaces known, Picker pick
             return owner is null || rule.Why != "program" ? new("keep", "Keep it", rule.Text)
                 : new("uninstall", "Uninstall it instead", known.Installed.ContainsKey(path) ? "This is an installed program. Its own uninstaller removes it properly." : $"This is part of {owner.Name}. Uninstalling that removes it.");
         if (duplicates.GroupOf(path) is { } g && g.Paths.FirstOrDefault(p => !p.Equals(path, StringComparison.OrdinalIgnoreCase)) is { } twin)
-            return new("safe", "Safe to delete", $"An identical copy is in {Path.GetDirectoryName(twin)}.");
+            return DuplicateFinder.Careless(path, twin, known) || known.UserFolders.Any(f => path.StartsWith(f + "\\", StringComparison.OrdinalIgnoreCase)) ? new("safe", "Safe to delete", $"An identical copy is in {Path.GetDirectoryName(twin)}.")
+                : new("think", "Think first", $"An identical copy is in {Path.GetDirectoryName(twin)}, but a program or a project may need it in both places.");
         if (x.Has(row, NodeFlags.OnlineOnly)) return new("think", "Think first", "This is only in OneDrive and takes no space on this PC. Deleting it deletes it everywhere.");
         if (rule.Guard == Guard.Ask)
             return new("think", "Think first", (Category)x.Category(row) == Category.Games ? $"{OwnerName(row)} keeps saves, worlds or settings here. Your progress could go with it." : owner is not null ? rule.Text : $"{OwnerName(row)} keeps settings and saved data here. Without it, it may reset or sign you out.");

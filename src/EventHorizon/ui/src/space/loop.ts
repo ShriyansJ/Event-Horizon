@@ -23,10 +23,10 @@ function frame(now: number) {
   const dt = Math.min(.05, raw / 1000), { flare } = live, held = live.drag?.b ?? null;
   V.frame++;
   // looking at something holds everything still; pointing at it nearly does
-  V.rate += ((S.sel || held ? 0 : S.hover ? .08 : 1) - V.rate) * Math.min(1, dt * 6);
+  V.rate += ((S.sel || held || live.menu ? 0 : S.hover || S.pick.size && S.sec !== 'well' && S.sec !== 'dup' ? .08 : 1) - V.rate) * Math.min(1, dt * 6);
   if (!calm()) { V.time += dt * .9; V.orbit += dt * V.rate; }
   live.boost += (1 - live.boost) * Math.min(1, dt * 1.1);
-  const pull = held && live.drag && !live.drag.no ? live.drag.near ? 1.5 : .45 : 0;
+  const pull = held && live.drag && !live.drag.no ? live.drag.near ? 1.5 : .45 : live.tip === 2 ? .8 : 0;
   flare.ring += (pull - flare.ring) * Math.min(1, dt * (pull > flare.ring ? 7 : 1.7));
   if (flare.z > 0) { flare.a += 2.1 * Math.pow(flare.r, -1.5) * dt * .9; flare.z *= Math.exp(-dt * .62); flare.w += dt * .30; if (flare.z < .004) flare.z = 0; }
   if (live.dive && (live.dive.t += dt) > 1.5) live.dive = null;

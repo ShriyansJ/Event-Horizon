@@ -14,8 +14,12 @@ public sealed record World(
     public bool Group { get; init; }
     /// <summary>Why it cannot be deleted from here: <c>windows</c>, <c>program</c> or <c>place</c>. Null when it can.</summary>
     public string? Lock { get; init; }
-    /// <summary>Deleting it is allowed but asks first, even when dragged: it belongs to a program that may miss it.</summary>
+    /// <summary>Deleting it is allowed but asks first, even when dragged: it belongs to a program that may miss it, or the person wants to keep it.</summary>
     public bool Care { get; init; }
+    /// <summary><c>yes</c> when it is on the keep list or in a folder that is, <c>holds</c> when something inside it is.</summary>
+    public string? Kept { get; init; }
+    /// <summary>How many bytes it has gained since an earlier scan, or lost when below zero. Null anywhere but in What Grew.</summary>
+    public long? By { get; init; }
     public bool Audio { get; init; }
     public bool Online { get; init; }
     public bool Hidden { get; init; }

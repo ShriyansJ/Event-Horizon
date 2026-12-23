@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using EventHorizon.Core.Classify;
 using EventHorizon.Core.Index;
 
 namespace EventHorizon.Core.Duplicates;
@@ -79,6 +80,17 @@ public static partial class DuplicateFinder
 
     /// <summary>Which copy to keep: one without "copy" in its name, not in Downloads, and the oldest.</summary>
     static int Rank(Candidate c) => (CopyName().IsMatch(System.IO.Path.GetFileNameWithoutExtension(c.Path)) ? 2 : 0) + (c.Path.Contains(@"\Downloads\", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+
+    /// <summary>
+    /// A copy nobody meant to make: the same download twice, or a "(1)" beside the original. Copies anywhere else may both be needed,
+    /// by a project or by a program that lives outside the usual folders.
+    /// </summary>
+    public static bool Careless(string path, string keep, KnownPlaces known)
+    {
+        string at = System.IO.Path.GetDirectoryName(path) ?? "";
+        bool In(string? folder) => at.Equals(folder?.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+        return In(known.Downloads) || In(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)) || In(System.IO.Path.GetDirectoryName(keep)) && CopyName().IsMatch(System.IO.Path.GetFileNameWithoutExtension(path));
+    }
 
     static string? Quick(Candidate c)
     {

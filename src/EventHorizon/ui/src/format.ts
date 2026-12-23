@@ -13,11 +13,15 @@ export const shorten = (path: string) => { const p = path.split('\\'); return p.
 
 const whole = new Intl.NumberFormat('en-US');
 const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const time = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 export const count = (n: number) => whole.format(n);
 export const plural = (n: number, one: string, many = one + 's') => `${whole.format(n)} ${n === 1 ? one : many}`;
 export const date = (iso: string) => day.format(new Date(iso));
-export const moment = (iso: string) => time.format(new Date(iso));
+/** A day and a time, as short as it can be said. */
+export function moment(iso: string): string {
+  const t = new Date(iso), now = new Date(), days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5), at = clock.format(t);
+  return days <= 0 ? `${at} today` : days === 1 ? `${at} yesterday` : `${day.format(t).replace(` ${now.getFullYear()}`, '')}, ${at}`;
+}
 export const dateAgo = (days: number) => day.format(Date.now() - days * 864e5);
 
 /** A size as a number and its unit, counted the way File Explorer does unless the person chose otherwise. */

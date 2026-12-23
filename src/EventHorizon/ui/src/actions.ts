@@ -1,7 +1,8 @@
 import { call } from './bridge';
-import type { Body, Done, World } from './model';
+import type { Body, Done, View, World } from './model';
 import { S, card, letter } from './state';
 import { esc, percent, plural, say } from './format';
+import { chosen, split, total } from './pick';
 import { bodyFor, sky } from './space/bodies';
 import { comeBack, fallIn, vanish } from './space/falls';
 import type { V3 } from './math';
@@ -11,7 +12,6 @@ import { go, reload, whileBusy } from './app';
 
 /* Everything that changes files. The library checks each request again before it does anything. */
 
-const total = (l: World[]) => l.reduce((s, w) => s + w.bytes, 0);
 const them = (n: number) => n === 1 ? 'it' : 'them';
 const planets = (l: World[]) => l.map(w => bodyFor(w.key)).filter((b): b is Body => !!b && sky.shown.includes(b));
 
@@ -20,21 +20,48 @@ let gone: string[] = [];
 /** How it was let go, so that it carries on from there. */
 export interface Drop { dur?: number; ox?: number; oy?: number; h0?: number; p0?: V3 | null }
 
+/**
+ * When everything together is more than the bin has room for: what can go first, in the order it was chosen. Nothing when even the
+ * smallest is larger than the whole bin, and null when there is room for all of it.
+ */
+export function first(all: World[]): World[] | null {
+  const limit = S.facts?.binLimit ?? 0, room = (limit - (S.facts?.bin ?? 0)) * .995;
+  if (!(limit > 0) || total(all) <= room || !all.every(w => w.key.startsWith('~') || w.key.slice(0, 3).toUpperCase() === S.drive)) return null;
+  const take = (most: number) => { let sum = 0; return all.filter(w => sum + w.bytes <= most && (sum += w.bytes, true)); }, now = take(room);
+  return now.length ? now : take(limit);
+}
+
 /** Asks first, then moves things to the Recycle Bin. */
 export async function remove(items: World[], copies: World[] = []) {
+  const wanted = items.length + copies.length, now = first([...items, ...copies]);
+  // what does not fit stays chosen, for when the bin has been emptied
+  if (now?.length) { items = items.filter(w => now.includes(w)); copies = copies.filter(w => now.includes(w)); }
   const all = [...items, ...copies], n = all.length, c = card();
   if (!n) return;
-  const bytes = total(all), care = items.some(w => w.care), used = c ? c.total - c.free : 0;
+  const bytes = total(all), used = c ? c.total - c.free : 0, limit = S.facts?.binLimit ?? 0, one = n === 1, held = S.facts?.bin ?? 0;
+  const care = (items.some(w => w.kept === 'yes') ? `${one ? 'This is' : 'Some of these are'} on your keep list. ` : items.some(w => w.kept) ? `Something on your keep list is inside${one ? '' : ' one of these'}. ` : '')
+    + (items.some(w => w.care && !w.kept) ? `A program keeps ${one ? 'this' : 'some of these'} and may lose settings or saved data. Close the program first. ` : '');
+  // better to say so now than after the bin has turned them down
+  if (now && !now.length) {
+    if (await ask({
+      title: `Delete ${one ? 'this' : plural(n, 'item')} permanently?`, items: all, bad: true, yes: 'Delete permanently', no: `Keep ${them(n)}`,
+      text: `${care}${one ? `This is ${say(bytes)}` : `Each of these is over ${say(limit)}`}, and the Recycle Bin on ${letter()} holds ${say(limit)} at most. So ${one ? 'it' : 'they'} cannot wait there, and cannot be restored afterwards.`,
+    })) await deleteForGood(items, copies);
+    return;
+  }
   const yes = await ask({
-    title: `Move ${n === 1 ? 'this' : plural(n, 'item')} to the Recycle Bin?`, items: all,
-    text: `${care ? `A program keeps ${n === 1 ? 'this' : 'some of these'} and may lose settings or saved data. Close the program first. ` : ''}${copies.length && !items.length ? 'Each copy is compared with the one that stays, byte for byte, right before it goes. ' : ''}You can restore ${them(n)} until you empty the bin. Emptying it gives back ${say(bytes)}${c && percent(used, c.total) !== percent(used - bytes, c.total) ? ` and takes ${letter(c.root)} from ${percent(used, c.total)}% to ${percent(used - bytes, c.total)}% full` : ''}.`,
+    title: `Move ${n < wanted ? `${n} of ${plural(wanted, 'item')}` : one ? 'this' : plural(n, 'item')} to the Recycle Bin?`, items: all,
+    text: `${n < wanted ? `The bin on ${letter()} holds ${say(limit)} at most${held > 0 ? `, and ${say(held)} is in it already` : ''}. So ${one ? 'this goes' : 'these go'} first, and the rest stays selected until you have emptied it. ` : ''}${care}${copies.length && !items.length ? 'Each copy is compared with the one that stays, byte for byte, right before it goes. ' : ''}You can restore ${them(n)} until you empty the bin. Emptying it gives back ${say(bytes)}${c && percent(used, c.total) !== percent(used - bytes, c.total) ? ` and takes ${letter(c.root)} from ${percent(used, c.total)}% to ${percent(used - bytes, c.total)}% full` : ''}.`,
     yes: 'Move to Recycle Bin', no: `Keep ${them(n)}`,
   });
   if (yes) await recycle(items, copies, true);
 }
 
+/** Everything that is chosen. */
+export const review = () => void remove(...split(chosen()));
+
 /** Moves things to the Recycle Bin. They start falling at once, and come back out if Windows refuses. */
-export async function recycle(items: World[], copies: World[], confirmed: boolean, drop?: Drop, makeRoom = false) {
+export async function recycle(items: World[], copies: World[], confirmed: boolean, drop?: (b: Body) => Drop, makeRoom = false) {
   const all = [...items, ...copies], bodies = planets(all);
   if (drop) fallIn(bodies, drop); else fallIn(bodies);
   S.sel = null; S.detail = null;
@@ -63,17 +90,19 @@ export async function recycle(items: World[], copies: World[], confirmed: boolea
   if (done.gone.length && done.outcome !== 'TooBig' && done.outcome !== 'BinFull') return;
   const rest = (l: World[]) => l.filter(w => !left.has(w.key.toLowerCase()));
   if (done.outcome === 'TooBig') {
-    if (await ask({ title: 'This cannot go to the Recycle Bin', items: rest(all), text: `${done.text} It cannot be restored afterwards.`, yes: 'Delete permanently', no: 'Keep it', bad: true })) await deleteForGood(rest(all));
+    if (await ask({ title: 'This cannot go to the Recycle Bin', items: rest(all), text: `${done.text} It cannot be restored afterwards.`, yes: 'Delete permanently', no: 'Keep it', bad: true })) await deleteForGood(rest(items), rest(copies));
   } else if (done.outcome === 'BinFull') {
     if (await ask({ title: 'Make room in the Recycle Bin?', text: `${done.text} Those older things cannot be restored afterwards.`, yes: 'Make room', no: 'Keep everything', bad: true })) await recycle(rest(items), rest(copies), confirmed, undefined, true);
   } else if (done.outcome !== 'Done') toast(esc(done.text || 'Windows could not do that.'), 9000);
 }
 
-async function deleteForGood(items: World[]) {
+async function deleteForGood(own: World[], copies: World[]) {
+  const items = [...own, ...copies];
+  for (const w of items) S.pick.delete(w.key);
   vanish(planets(items));
   void go({ sel: null });
   try {
-    const r = await whileBusy(() => call<Done>('deleteForGood', { keys: items.map(w => w.key) }));
+    const r = await whileBusy(() => call<Done>('deleteForGood', { keys: own.map(w => w.key), copies: copies.map(w => w.key) }));
     if (r.outcome !== 'Done') { for (const b of planets(items)) if (!r.gone.includes(b.w.key)) comeBack(b); toast(esc(r.text), 9000); }
     else toast(`Deleted. ${say(r.bytes)} more is free.`);
   } catch (e) { planets(items).forEach(comeBack); toast(esc((e as Error).message)); }
@@ -103,7 +132,11 @@ export async function restore(w: World) {
 export async function emptyBin() {
   const n = S.facts?.binCount ?? 0, bytes = S.facts?.bin ?? 0;
   if (!n) return;
-  if (!await ask({ title: 'Empty the Recycle Bin?', items: S.data?.rows.slice(0, 40), text: `This is permanent. ${plural(n, 'item')} will be gone and ${say(bytes)} will be free on ${letter()}.`, yes: 'Delete permanently', no: 'Keep them', bad: true })) return;
+  // this cannot be undone, so what is in there is always listed, from whichever page it was asked
+  let rows: World[];
+  try { rows = (await call<View>('view', { drive: S.drive, section: 'bin', cat: null, folder: null, skip: 0, most: 30, since: '' })).rows; }
+  catch (e) { toast(esc((e as Error).message)); return; }
+  if (!await ask({ title: 'Empty the Recycle Bin?', items: rows, text: `This is permanent. ${plural(n, 'item')} will be gone and ${say(bytes)} will be free on ${letter()}.`, yes: 'Delete permanently', no: 'Keep them', bad: true })) return;
   gone = [];
   vanish(sky.shown.filter(b => b.st === 'bin'));
   try { await whileBusy(() => call('emptyBin', { drive: S.drive })); toast(`The Recycle Bin on ${letter()} is empty. ${say(bytes)} more is free.`); }
@@ -116,8 +149,20 @@ export async function move(items: World[]) {
     const r = await whileBusy(() => call<Done | null>('move', { keys: items.map(w => w.key) }));
     if (!r) return;
     if (r.gone.length) toast(`Moved ${items.length === 1 ? esc(items[0].name) : plural(r.gone.length, 'item')}.${r.text ? ' ' + esc(r.text) : ''}`); else if (r.text) toast(esc(r.text), 8000);
-    if (r.gone.length) { S.sel = null; S.detail = null; await reload(); void call('catchUp'); }
+    if (r.gone.length) { S.sel = null; S.detail = null; for (const w of items) S.pick.delete(w.key); await reload(); void call('catchUp'); }
   } catch (e) { toast(esc((e as Error).message)); }
+}
+
+/** Puts things on the keep list, or takes them off. */
+export async function keep(items: World[], on: boolean) {
+  if (!items.length) return;
+  try {
+    S.settings = await call('keep', { paths: items.map(w => w.key), on });
+    const what = items.length === 1 ? esc(items[0].name) : plural(items.length, 'item');
+    toast(on ? `${what} ${items.length === 1 ? 'is' : 'are'} on your keep list. The app will not suggest ${them(items.length)}, and asks before ${items.length === 1 ? 'it goes' : 'they go'}.` : `${what} ${items.length === 1 ? 'is' : 'are'} off your keep list.`, 6500);
+    if (on) for (const w of items) S.pick.delete(w.key);
+  } catch (e) { toast(esc((e as Error).message)); }
+  await reload();
 }
 
 /** Set while an uninstaller is probably open, so that the drive is looked at again afterwards. */

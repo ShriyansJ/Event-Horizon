@@ -14,6 +14,15 @@ public sealed record Settings
     public bool ShowHidden { get; init; } = true;
     public bool FindDuplicates { get; init; } = true;
     public string[] Skip { get; init; } = [];
+    /// <summary>Never suggested, and always asked about.</summary>
+    public string[] Keep { get; init; } = [];
+    /// <summary>Ask GitHub once a day whether there is a newer version.</summary>
+    public bool Updates { get; init; } = true;
+    public DateTime? UpdatesAskedUtc { get; init; }
+    /// <summary>The newest version GitHub has told of.</summary>
+    public string? Newest { get; init; }
+    /// <summary>The tips for the first time have been read or skipped.</summary>
+    public bool TipsDone { get; init; }
     public string? Drive { get; init; }
     public WindowPlace? Window { get; init; }
 

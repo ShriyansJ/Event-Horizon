@@ -6,6 +6,9 @@ import { ink, overlay } from './gpu';
 import { bodyFor } from './bodies';
 import { galaxies } from './galaxies';
 import { drop, taken } from './motion';
+import { plural, say } from '../format';
+import { chosen, ticking, total } from '../pick';
+import { first } from '../actions';
 
 /* What is written over the picture: the names of the orbits, the lines between identical files, the galaxies' names. */
 
@@ -43,7 +46,7 @@ export function drawOverlay(dt: number) {
     const full = (n: number) => { const m = project(at(r, angle(n, i) - .055)); return !m || m.x < 60 || m.x > W - panelWidth() - 60 || glare(m.x - 38, m.y - 24, m.x + 38, m.y) || taken.some(q => q[0] < m.x + 48 && q[2] > m.x - 48 && q[1] < m.y + 14 && q[3] > m.y - 34); };
     if (shownAs[i] < .04 && full(spot[i])) { const n = SPOTS.findIndex((_, n) => !full(n)); if (n >= 0) spot[i] = n; }
     const t = S.sel || live.intro || live.drag?.b || S.sec === 'bin' || full(spot[i]) ? 0 : .9;
-    shownAs[i] = Math.abs(t - shownAs[i]) < .01 ? t : shownAs[i] + (t - shownAs[i]) * Math.min(1, dt * 4);
+    shownAs[i] = Math.abs(t - shownAs[i]) < .01 ? t : shownAs[i] + (t - shownAs[i]) * Math.min(1, dt * (live.drag?.b ? 14 : 4));
   });
 
   const links: [number, number, number, number][] = [];
@@ -64,7 +67,7 @@ export function drawOverlay(dt: number) {
 
   const text = live.orbits > .02 && shownAs.some(a => a > .02);
   if (!text && !links.length) { if (on) { on = false; overlay.style.visibility = 'hidden'; } return; }
-  const key = links.length ? '' : [...eye.P, ...eye.Z, cam.sx, cam.sy].map(x => x.toFixed(4)) + '|' + shownAs.map(x => x.toFixed(2)) + spot + live.orbits.toFixed(2) + W + 'x' + H + document.fonts.status;
+  const key = links.length ? '' : [...eye.P, ...eye.Z, cam.sx, cam.sy].map(x => x.toFixed(4)) + '|' + shownAs.map(x => x.toFixed(2)) + spot + live.tip + live.orbits.toFixed(2) + W + 'x' + H + document.fonts.status;
   if (key && key === was && on) return;
   was = key;
   if (!on) { on = true; overlay.style.visibility = ''; }
@@ -72,7 +75,7 @@ export function drawOverlay(dt: number) {
   ink.clearRect(0, 0, W, H);
   if (text) {
     ink.font = '13px Geist, "Segoe UI", sans-serif';
-    ink.fillStyle = '#a3a3a8';
+    ink.fillStyle = live.tip === 1 ? '#f2b06c' : '#a3a3a8';
     ink.textAlign = 'left';
     RINGS.forEach(({ r, name }, i) => { if (shownAs[i] > .02) along(r, angle(spot[i], i), name, live.orbits * shownAs[i]); });
   }
@@ -88,15 +91,20 @@ export function drawOverlay(dt: number) {
 }
 
 let said = '';
+const TIP = 'Drop here to delete';
 /** While something is being carried, the shadow itself says what will happen. */
 export function drawHint() {
   const b = live.drag?.b, e = $('#drop');
-  e.classList.toggle('on', !!b);
-  if (!b || !live.drag) { drop.at = null; return; }
-  const [x, y, s] = hole(), { near, no } = live.drag;
+  e.classList.toggle('on', !!b || live.tip === 2);
+  if (!b || !live.drag) {
+    drop.at = null;
+    if (live.tip === 2) { const [x, y, s] = hole(); drop.at = [x, y + s * 1.5 + 12]; e.style.transform = `translate(${x.toFixed(1)}px,${drop.at[1].toFixed(1)}px) translate(-50%,0)`; e.classList.add('near'); if (said !== TIP) e.innerHTML = said = TIP; }
+    return;
+  }
+  const [x, y, s] = hole(), { near, no, crew } = live.drag, n = crew.size ? chosen().length : 1;
   drop.at = [x, y + s * 1.5 + 12];
   const why = b.w.lock === 'windows' ? 'Windows needs this' : b.w.lock === 'program' ? 'It has its own uninstaller' : b.w.group ? 'Open it and choose from inside' : 'Windows expects to find it here';
-  const t = no ? `Not from here<small>${why}</small>` : near ? b.w.care ? 'Let go, and you will be asked first<small>A program uses this</small>' : 'Let go to delete<small>It waits in the Recycle Bin</small>' : 'Drop here to delete';
+  const t = no ? `Not from here<small>${why}</small>` : near ? n > 1 ? `Let go to delete ${plural(n, 'item')}<small>${ticking() || chosen().some(w => w.care) || first(chosen()) ? 'You will be asked first' : `${say(total(chosen()))}, to the Recycle Bin`}</small>` : b.w.care ? `Let go, and you will be asked first<small>${b.w.kept ? 'You wanted to keep this' : 'A program uses this'}</small>` : 'Let go to delete<small>It waits in the Recycle Bin</small>' : TIP;
   e.style.transform = `translate(${x.toFixed(1)}px,${drop.at[1].toFixed(1)}px) translate(-50%,0)`;
   e.classList.toggle('near', near && !no);
   if (t !== said) e.innerHTML = said = t;

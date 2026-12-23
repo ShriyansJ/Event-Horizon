@@ -1,6 +1,8 @@
 import { call } from './bridge';
 import type { Answers, Body, Detail, DriveCard, Facts, View, World } from './model';
 import { S, card } from './state';
+import type { Plan } from './model';
+import { ticking } from './pick';
 import { type How, addGuest, bodyFor, bodyOf, dropGuest, show, sky } from './space/bodies';
 import { $, V, cam, live } from './space/stage';
 import { makeGalaxies } from './space/galaxies';
@@ -8,7 +10,7 @@ import { openUp, skipIntro } from './space/loop';
 import { drawChrome } from './panels/chrome';
 import { drawPanel } from './panels/panel';
 import { drawExplorer, leaveExplorer } from './panels/explorer';
-import { drawTreemap, leaveTreemap } from './panels/treemap';
+import { drawTreemap, forgetMap, leaveTreemap } from './panels/treemap';
 import { toast } from './panels/ask';
 
 /* Going from one place to another, and keeping what is on the screen true. */
@@ -20,7 +22,9 @@ const trail: { folder: string | null; skip: number[]; through: Body }[] = [];
 
 let asked = 0, here = '';
 /** Which set of planets belongs to the place we are. My Storage and Settings are panels over the overview. */
-const scene = () => S.sec === 'search' ? ['search', S.query, ...S.literal].join('|') : [S.drive, S.sec === 'storage' || S.sec === 'settings' ? 'overview' : S.sec, S.cat, S.folder, S.skip.join(), most()].join('|');
+const scene = () => S.sec === 'search' ? ['search', S.query, ...S.literal].join('|') : [S.drive, S.sec === 'storage' || S.sec === 'settings' ? 'overview' : S.sec, S.cat, S.folder, S.skip.join(), S.sec === 'grew' ? S.since : '', most()].join('|');
+/** Where the person is. A choice belongs to a place, and is let go on the way out, so nothing is ever chosen out of sight. */
+const place = () => [S.drive, S.sec, S.view, S.cat, S.folder, S.skip.join(), S.query].join('|');
 /** How many planets there is room for: fewer when a panel takes part of a small window. */
 function most() { const free = V.W - (S.sec === 'overview' ? 0 : 396); return free < 560 ? 7 : free < 900 ? 11 : 17; }
 
@@ -34,11 +38,12 @@ export function refreshScreen() {
 
 export async function go(change: Change, how?: How) {
   skipIntro();
-  const had = S.sel, sec = S.sec;
+  const had = S.sel, sec = S.sec, was = place();
   Object.assign(S, change);
   S.hover = null;
   if (S.sel !== had) S.detail = null;
-  if (S.sec !== sec) S.pick.clear();
+  if (place() !== was && !(S.sec === sec && ticking())) S.pick.clear();
+  if (S.sec !== sec) S.plan = null;
   if (sec === 'search' && S.sec !== sec) $<HTMLInputElement>('#q').value = '';
   // the person's own zoom is put aside while a planet fills the view, and comes back after
   if (!had && S.sel) { cam.keep = [cam.uz, cam.ux, cam.uy]; cam.uz = 1; cam.ux = cam.uy = 0; }
@@ -56,7 +61,7 @@ export async function go(change: Change, how?: How) {
 async function load(how: How) {
   const my = ++asked, want = scene();
   let v: View;
-  try { v = S.sec === 'search' ? await searchView() : await call<View>('view', { drive: S.drive, section: S.sec === 'storage' || S.sec === 'settings' ? 'overview' : S.sec, cat: S.cat, folder: S.folder, skip: S.skip.at(-1) ?? 0, most: most() }); }
+  try { v = S.sec === 'search' ? await searchView() : await call<View>('view', { drive: S.drive, section: S.sec === 'storage' || S.sec === 'settings' ? 'overview' : S.sec, cat: S.cat, folder: S.folder, skip: S.skip.at(-1) ?? 0, most: most(), since: S.sec === 'grew' ? S.since : '' }); if (S.sec === 'well' && S.plan) S.plan.data = await planFor(S.plan.goal, S.plan.from); }
   catch (e) { toast((e as Error).message); return; }
   if (my !== asked || S.view !== 'orbit') return;
   const last = S.data;
@@ -74,7 +79,27 @@ export async function refit() {
   await load({ k: 'live' });
   refreshScreen();
 }
-const everything = (v: View): World[] => [...v.worlds, ...v.rows, ...v.bundles.flatMap(b => b.items)];
+const everything = (v: View): World[] => [...v.worlds, ...v.rows, ...v.bundles.flatMap(b => b.items), ...(S.plan?.data.tiers.flatMap(b => b.items) ?? [])];
+
+/** What has been freed since it was asked for counts towards the goal. */
+const planFor = (goal: number, from: number) => call<Plan>('plan', { drive: S.drive, goal: Math.max(0, goal - Math.max(0, (card()?.free ?? 0) - from)) });
+/** Makes a list that would free this much, and ticks it. 0 goes back to choosing by hand. */
+export async function freeUp(goal: number) {
+  if (S.sec !== 'well') await go({ sec: 'well', view: 'orbit', sel: null, cat: null, folder: null, skip: [] });
+  S.pick.clear();
+  S.plan = null;
+  if (goal > 0) {
+    const from = card()?.free ?? 0;
+    try {
+      const data = await planFor(goal, from), all = new Map(data.tiers.flatMap(t => t.items).map(w => [w.key, w]));
+      if (S.sec !== 'well') return;
+      S.plan = { goal, from, data };
+      for (const k of data.chosen) { const w = all.get(k); if (w) S.pick.set(k, w); }
+    } catch (e) { toast((e as Error).message); }
+  }
+  refreshScreen();
+}
+export function compareWith(since: string) { S.since = since; void go({}); }
 
 async function searchView(): Promise<View> {
   const a = S.found = await call<Answers>('search', { text: S.query, literal: S.literal, most: 120 });
@@ -97,7 +122,10 @@ export async function reload(how: How = { k: 'live' }) {
   if (!card()) { S.drive = S.drives.find(d => d.system)?.root ?? S.drives[0]?.root ?? ''; S.folder = null; S.skip = []; trail.length = 0; }
   if (S.view === 'orbit') await load(how); else here = '';
   makeGalaxies();
+  // the list and the treemap keep what they were given, so they are asked for again
+  forgetMap();
   refreshScreen();
+  if (S.view === 'explorer') void drawExplorer(true);
   if (S.sel && !S.sel.w.group) void describe(S.sel);
   await facts();
 }
@@ -120,6 +148,7 @@ async function describe(b: Body) {
 export function select(b: Body) {
   if (b.w.group) return openGroup(b);
   if (b.st === 'bin') return void go({ sec: 'bin', view: 'orbit', sel: null, cat: null, folder: null, skip: [] });
+  if (!ticking()) S.pick.clear();
   void go({ sel: b });
   void describe(b);
 }
@@ -127,7 +156,7 @@ export function select(b: Body) {
 /** Something from a list. When it is not in the picture it is brought there. */
 export async function selectWorld(w: World) {
   if (w.group) { const b = bodyFor(w.key); if (b) openGroup(b); return; }
-  if (w.key.startsWith('bin:')) return;
+  if (w.key.startsWith('bin:') || w.key.startsWith('gone:')) return;
   if (S.view !== 'orbit') { select(bodyOf(w)); return; }
   const b = bodyOf(w), already = sky.shown.includes(b);
   if (!already) { letGuestGo(); S.guest = w; addGuest(w); S.data?.worlds.push(w); }
@@ -183,6 +212,8 @@ export function up() {
 
 export function toDrive(root: string) {
   if (root === S.drive) return void go({ sec: 'storage', view: 'orbit', sel: null, cat: null, folder: null, skip: [] });
+  S.plan = null;
+  S.since = '';
   const dir = S.drives.findIndex(d => d.root === root) > S.drives.findIndex(d => d.root === S.drive) ? 1 : -1;
   S.pick.clear();
   S.facts = null;
