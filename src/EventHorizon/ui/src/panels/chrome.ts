@@ -4,6 +4,10 @@ import { amount, count, esc, figure, percent, say, since, size } from '../format
 import { icon } from '../icons';
 import { $, V, measurePanel, panelWidth } from '../space/stage';
 import { canGoUp } from '../app';
+import { isNow, usedThen } from '../time';
+import { moment } from '../format';
+import { nameOfTab, parentOf } from './more';
+import { wear } from '../space/tone';
 
 /* Everything around the picture: the sidebar, the bar at the top, and the readout in the corner. */
 
@@ -11,7 +15,7 @@ const $$ = (s: string) => [...document.querySelectorAll<HTMLElement>(s)];
 export const SECTIONS: ([Section, string] | null)[] = [
   ['overview', 'Overview'], ['storage', 'My Storage'], ['large', 'Large Files'], ['apps', 'Applications'], ['dup', 'Duplicate Files'], ['temp', 'Temporary Files'], ['grew', 'What Grew'], ['bin', 'Recently Deleted'], null, ['well', 'Gravity Well'], ['settings', 'Settings'],
 ];
-export const nameOf = (s: Section) => s === 'search' ? 'Search' : SECTIONS.find(x => x?.[0] === s)?.[1] ?? '';
+export const nameOf = (s: Section) => s === 'search' ? 'Search' : nameOfTab(s) ?? SECTIONS.find(x => x?.[0] === s)?.[1] ?? '';
 const some = (bytes: number) => bytes > 0 ? figure(bytes) : '';
 const FIGURES: Partial<Record<Section, (f: Facts) => string>> = {
   large: f => f.large ? count(f.large) : '', apps: f => some(f.apps), dup: f => some(f.copies), temp: f => some(f.temporary), grew: f => Math.abs(f.grew) < 50 << 20 ? '' : (f.grew < 0 ? '−' : '+') + figure(Math.abs(f.grew)), bin: f => some(f.bin), well: f => some(f.well),
@@ -21,9 +25,10 @@ $('#nav').insertAdjacentHTML('beforeend', SECTIONS.map(s => s ? `<button data-do
 $('#views').innerHTML = ['Orbit', 'Galaxy', 'Explorer', 'Treemap'].map((v, i) => `<button data-do="mode" data-arg="${v.toLowerCase()}" title="${v} (${i + 1})">${v}</button>`).join('');
 
 export function drawChrome() {
+  wear();
   const c = card();
   for (const b of $$('#nav button')) {
-    const s = b.dataset.arg as Section, on = s === S.sec;
+    const s = b.dataset.arg as Section, on = s === parentOf(S.sec);
     b.classList.toggle('on', on);
     if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
     const html = s === 'storage' ? c ? percent(c.total - c.free, c.total, 0) + '<i>%</i>' : '' : s === 'settings' ? S.newest ? '<i class="new">Update</i>' : '' : S.facts ? FIGURES[s]?.(S.facts) ?? '' : '', e = b.lastElementChild!;
@@ -87,6 +92,7 @@ export function drawScan() {
   let html: string;
   if (s && s.drive === S.drive) html = scanLine(stop(s.drive), `<span class="m">${count(s.files)}</span> files`, `Scanning <span class="m">${esc(last(s.at))}</span>,`);
   else if (s) html = scanLine(stop(s.drive), `<span class="m">${count(s.files)}</span> files`, `Scanning ${letter(s.drive)},`);
+  else if (S.look && S.sec !== 'similar') html = scanLine('<button data-do="stopLooking">Stop</button>', `Looking at photos${S.look.total ? `, <span class="m">${percent(S.look.done, S.look.total, 0)}%</span>` : ''}`);
   else if (S.compare) html = scanLine(`<span>Comparing files${S.compare.total ? `, <span class="m">${percent(S.compare.done, S.compare.total, 0)}%</span>` : ''}</span>`);
   else if (!c?.scannedUtc) html = c ? `<button data-do="scan" data-arg="${esc(c.root)}">Scan ${letter()}</button>` : '';
   else html = scanLine(`<button data-do="scan" data-arg="${esc(c.root)}">Scan again</button>`, c.partial ? 'The scan was stopped, so this is only part' : `Scanned ${since(c.scannedUtc)}`);
@@ -118,13 +124,13 @@ function readout() {
     rolled = '';
   }
   for (const b of $$('#drv button')) { const on = b.dataset.arg === S.drive; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.title = on ? 'My Storage' : `Switch to ${b.textContent}`; }
-  const used = c.total - c.free, one = c.total / 100, picked = S.sec === 'well' ? [...S.pick.values()].reduce((s, w) => s + w.bytes, 0) : 0, bin = S.facts?.bin ?? 0;
+  const past = S.sec === 'time' && !!S.past && S.past.drive === S.drive && !isNow(), used = usedThen(), one = c.total / 100, picked = S.sec === 'well' ? [...S.pick.values()].reduce((s, w) => s + w.bytes, 0) : 0, bin = past ? 0 : S.facts?.bin ?? 0;
   const go = Math.round((picked + bin) / one), all = Math.round(used / one), colors: string[] = [];
   let sum = 0;
   c.byCategory.forEach((b, k) => { sum += b; while (colors.length < Math.round(sum / one)) colors.push(CATS[k].color); });
   $$('#ticks i').forEach((t, i) => { const color = i < all ? colors[i] ?? '#5c5f68' : ''; if (t.dataset.c !== color) { t.dataset.c = color; t.style.background = color; } t.className = i < all && i >= all - go ? 'go' : ''; });
   $('#read .n i').textContent = `used of ${say(c.total)}`;
-  const html = picked ? `<span class="m">${percent(used, c.total)}%</span> now, <span class="m">${percent(used - picked - bin, c.total)}%</span> after your selection`
+  const html = past ? `<span class="m">${percent(used, c.total)}%</span> occupied<br>How it was, ${moment(S.past!.times[S.frame])}` : picked ? `<span class="m">${percent(used, c.total)}%</span> now, <span class="m">${percent(used - picked - bin, c.total)}%</span> after your selection`
     : `<span class="m">${percent(used, c.total)}%</span> occupied, <span class="m">${say(c.free)}</span> free${bin ? `<br>${amount(bin)} waiting in the Recycle Bin` : ''}${c.scannedUtc && S.sec !== 'well' ? '<br><button data-do="goal" data-arg="ask">Free up space…</button>' : ''}`;
   if ($('#read p').innerHTML !== html) $('#read p').innerHTML = html;
 }
@@ -134,7 +140,7 @@ let value: number | null = null, rolled = '', of = '';
 export function roll(dt: number) {
   const c = card(), e = document.querySelector('#read .n span');
   if (!c || !e) return;
-  const to = c.total - c.free;
+  const to = S.sec === 'time' ? usedThen() : c.total - c.free;
   if (of !== c.root || value === null || reduced) { value = value === null || reduced ? to : value; of = c.root; }
   value = Math.abs(to - value) < to * .0008 ? to : value + (to - value) * Math.min(1, dt * 5);
   const t = size(value).join(' ');

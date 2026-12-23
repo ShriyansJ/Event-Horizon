@@ -54,11 +54,18 @@ sealed partial class Bridge
 
         _calls = new()
         {
-            ["start"] = Do(_ => new { settings = Shown(), drives = library.Drives(), drive = library.Settings.Drive, version = Mine, newest = _library.Settings.Updates ? Newer() : null, installed = Program.Installed, tips = !library.Settings.TipsDone }),
+            ["start"] = Do(_ => new { settings = Shown(), drives = library.Drives(), drive = library.Settings.Drive, version = Mine, newest = _library.Settings.Updates ? Newer() : null, installed = Program.Installed, tips = !library.Settings.TipsDone, about = Taken() }),
             ["drives"] = Do(_ => library.Drives()),
             ["view"] = Do(a => library.Open(S(a, "drive"), S(a, "section"), N(a, "cat"), M(a, "folder"), I(a, "skip"), I(a, "most"), DateTime.TryParse(S(a, "since"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var since) ? since.ToUniversalTime() : null)),
             ["plan"] = Do(a => library.Plan(S(a, "drive"), L64(a, "goal"))),
             ["keep"] = Do(a => { library.Keep(L(a, "paths"), B(a, "on")); return Shown(); }),
+            ["brief"] = Do(a => library.Brief(S(a, "drive"))),
+            ["past"] = Do(a => library.Past(S(a, "drive"))),
+            ["shots"] = Do(a => library.Shots(S(a, "path"))),
+            ["cleaned"] = Do(_ => library.Cleaned()),
+            ["forgetCleaned"] = Do(_ => library.ForgetCleaned()),
+            ["lookAlike"] = Do(a => { _ = library.LookAlike(); return null; }),
+            ["stopLooking"] = Do(_ => { library.StopLooking(); return null; }),
             ["facts"] = Do(a => library.Facts(S(a, "drive"))),
             ["map"] = Do(a => library.Map(S(a, "drive"))),
             ["list"] = Do(a => library.List(S(a, "path"), S(a, "sort"), B(a, "down"), I(a, "from"), I(a, "count"), M(a, "find"))),
@@ -77,6 +84,8 @@ sealed partial class Bridge
             ["undo"] = Do(a => library.PutBack(L(a, "paths"))),
             ["emptyBin"] = Do(a => { library.EmptyBin(S(a, "drive"), owner); return null; }),
             ["move"] = async a => await PickFolder("Move here") is { } to ? await library.Move(L(a, "keys"), to, owner) : null,
+
+            ["moveAcross"] = async a => await library.MoveAcross(L(a, "keys"), owner),
 
             ["open"] = Do(a => { if (Path.IsPathFullyQualified(S(a, "path"))) Start(S(a, "path"), ""); return null; }),
             ["reveal"] = Here(a => { Reveal(S(a, "path")); return null; }),
@@ -108,7 +117,9 @@ sealed partial class Bridge
         };
     }
 
-    object Shown() => new { _library.Settings.Motion, _library.Settings.Dim, _library.Settings.ExplorerUnits, _library.Settings.ShowHidden, _library.Settings.FindDuplicates, _library.Settings.Skip, _library.Settings.Keep, _library.Settings.Updates, startWithWindows = Settings.StartsWithWindows };
+    object Shown() => new { _library.Settings.Motion, _library.Settings.Dim, _library.Settings.ExplorerUnits, _library.Settings.ShowHidden, _library.Settings.FindDuplicates, _library.Settings.Disc, _library.Settings.Sounds, _library.Settings.Brief, _library.Settings.Watch, _library.Settings.WatchBelow, _library.Settings.Skip, _library.Settings.Keep, _library.Settings.Updates, startWithWindows = Settings.StartsWithWindows };
+
+    string? Taken() { var about = _window.About; _window.About = null; return about; }
 
     /// <summary>The newest version GitHub has told of, when it is newer than this one.</summary>
     string? Newer() => _library.Settings.Newest is { } v && Updates.IsNewer(v, Mine) ? v : null;
@@ -157,11 +168,17 @@ sealed partial class Bridge
                 case "showHidden": s = s with { ShowHidden = on }; break;
                 case "findDuplicates": s = s with { FindDuplicates = on }; break;
                 case "updates": s = s with { Updates = on }; break;
+                case "disc": if (p.Value.GetString() is "amber" or "blue" or "white" or "red") s = s with { Disc = p.Value.GetString()! }; break;
+                case "sounds": s = s with { Sounds = on }; break;
+                case "brief": s = s with { Brief = on }; break;
+                case "watch": s = s with { Watch = on }; break;
+                case "watchBelow": s = s with { WatchBelow = Math.Clamp(p.Value.GetInt32(), 1, 1000) }; break;
                 case "drive": s = s with { Drive = p.Value.GetString() }; break;
                 case "startWithWindows": Settings.StartsWithWindows = on; break;
             }
         }
         _library.Change(s);
+        Program.Desk?.Do(() => Program.Desk.Watch(s.Watch));
     }
 
     async void Received(object? sender, CoreWebView2WebMessageReceivedEventArgs e)

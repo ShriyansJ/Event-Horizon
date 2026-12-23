@@ -16,9 +16,13 @@ sealed partial class MainWindow : Form
     Library? _library;
     Bridge? _bridge;
     bool _ready;
+    /// <summary>The drive this was opened for, from the message that it is nearly full. The page asks for it once.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public string? About { get; set; }
 
-    public MainWindow()
+    public MainWindow(string? about = null)
     {
+        About = about;
         Text = "Event Horizon";
         BackColor = Color.Black;
         AutoScaleMode = AutoScaleMode.None;
@@ -101,6 +105,9 @@ sealed partial class MainWindow : Form
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
         Activate();
     }
+
+    /// <summary>Shows what could go on a drive.</summary>
+    public void GoTo(string root) { if (_bridge is null) About = root; else _bridge.Tell("go", new { drive = root }); }
 
     public void FocusPage() { if (_ready && !Program.Unseen) _web.Focus(); }
 

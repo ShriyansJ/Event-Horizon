@@ -13,6 +13,16 @@ public sealed record Settings
     public bool ExplorerUnits { get; init; } = true;
     public bool ShowHidden { get; init; } = true;
     public bool FindDuplicates { get; init; } = true;
+    /// <summary>The colour of the disc: <c>amber</c>, <c>blue</c>, <c>white</c> or <c>red</c>.</summary>
+    public string Disc { get; init; } = "amber";
+    /// <summary>A soft rumble when something falls in.</summary>
+    public bool Sounds { get; init; }
+    /// <summary>Say in a few words how the drive is doing when the app opens.</summary>
+    public bool Brief { get; init; } = true;
+    /// <summary>Stay beside the clock after the window has closed, and tell when a drive is nearly full. Off unless the person turns it on.</summary>
+    public bool Watch { get; init; }
+    /// <summary>Fewer free gigabytes than this is nearly full.</summary>
+    public int WatchBelow { get; init; } = 10;
     public string[] Skip { get; init; } = [];
     /// <summary>Never suggested, and always asked about.</summary>
     public string[] Keep { get; init; } = [];
@@ -35,7 +45,7 @@ public sealed record Settings
         set
         {
             using var k = Registry.CurrentUser.CreateSubKey(RunKey);
-            if (value) k.SetValue(RunName, $"\"{Environment.ProcessPath}\""); else k.DeleteValue(RunName, throwOnMissingValue: false);
+            if (value) k.SetValue(RunName, $"\"{Environment.ProcessPath}\" --quiet"); else k.DeleteValue(RunName, throwOnMissingValue: false);
         }
     }
 

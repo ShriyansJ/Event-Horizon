@@ -63,7 +63,7 @@ public sealed partial class Library : IDisposable
     static DriveIndex? Load(Drive d) => IndexFile.Load(d.File) is { } x && x.Root.Equals(d.Root, StringComparison.OrdinalIgnoreCase) ? x : null;
 
     /// <summary>Drives that are part of this PC or plugged into it. Network drives are left out: nothing on them can be undone.</summary>
-    static IEnumerable<DriveInfo> Present() => DriveInfo.GetDrives().Where(d => { try { return d.DriveType is DriveType.Fixed or DriveType.Removable && d.IsReady && d.TotalSize > 0; } catch (IOException) { return false; } catch (UnauthorizedAccessException) { return false; } });
+    static IEnumerable<DriveInfo> Present() => DriveInfo.GetDrives().Where(d => { try { return d.DriveType is DriveType.Fixed or DriveType.Removable && d.IsReady && d.TotalSize > 0 && !ShellApi.IsOnlyAName(d.Name); } catch (IOException) { return false; } catch (UnauthorizedAccessException) { return false; } });
 
     Drive Of(string root) => _drives.TryGetValue(root, out var d) ? d : throw new ArgumentException($"There is no drive {root}.");
     Drive Holding(string path) => Of(Path.GetPathRoot(path) ?? path);
@@ -145,6 +145,12 @@ public sealed partial class Library : IDisposable
                     return Copies(d, now, most);
                 case "grew":
                     return Grown(d, since, now, Math.Min(most, 9));
+                case "similar":
+                    return Similar(d, now, most);
+                case "unused":
+                    return Unused(d, now, most);
+                case "moveto":
+                    return Moving(d, now, most);
                 case "temp":
                     var left = AdviceFor(d).Where(Leftover).ToList();
                     return Suggested(d, section, left, now, most);
@@ -408,7 +414,21 @@ public sealed partial class Library : IDisposable
         {
             var q = Query.Parse(text, literal, Settings.ExplorerUnits ? 1024 : 1000);
             var drives = _drives.Values.Where(d => d.Index is not null).ToList();
-            var found = Searcher.Run(q, [.. drives.Select(d => d.Index!)], _known, _copies, most, (x, r) => drives.First(d => d.Index == x).Picker!.IsUnit(r));
+            Found Run(Query what) => Searcher.Run(what, [.. drives.Select(d => d.Index!)], _known, _copies, most, (x, r) => drives.First(d => d.Index == x).Picker!.IsUnit(r));
+            var found = Run(q);
+            // "holiday photos" can mean pictures of a holiday, but also the folder that is called exactly that
+            if (q.Chips.Count > 0 && q.Terms.Count > 0 && !text.Contains('"'))
+            {
+                var called = Run(Query.Parse($"\"{text.Trim()}\""));
+                if (found.Count == 0 && called.Count > 0) { found = called; q.Chips.Clear(); }
+                else
+                {
+                    var exact = called.Hits.Where(h => Path.GetFileNameWithoutExtension(h.Drive.Name(h.Row)).Equals(text.Trim(), StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+                    var rest = found.Hits.Where(h => !exact.Exists(e => e.Drive == h.Drive && e.Row == h.Row)).ToList();
+                    int more = exact.Count + rest.Count - found.Hits.Count;
+                    found = new Found([.. exact.Concat(rest).Take(most)], found.Count + more, found.Bytes);
+                }
+            }
             uint now = Stamp.Now;
             return new Answers(q.Chips, found.Count, found.Bytes, [.. found.Hits.Select(h => { var p = drives.First(d => d.Index == h.Drive).Picker!; return Scenes.World(h.Drive, h.Row, p.IsUnit(h.Row) ? p.NameOf(h.Row) : h.Drive.Name(h.Row), p.IsUnit(h.Row) ? p.UnitOf(h.Row)!.Value.Bytes : h.Drive.Size(h.Row), _rules, now); })]);
         }

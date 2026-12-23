@@ -1,6 +1,7 @@
 import { type V3, at, clamp, dot, norm, TAU } from '../math';
 import type { Body } from '../model';
 import { DISC_X, DISC_Y, cam, live } from './stage';
+import { thud } from '../sound';
 import { angle, animated, seat, sky } from './bodies';
 
 /* The way into the hole: a path that winds tighter and tighter, and the flare when something crosses the horizon. */
@@ -27,6 +28,7 @@ export function swallow(b: Body) {
   const n = norm(pathAt(b.fall, .93)), gb = b.w.bytes / 2 ** 30;
   Object.assign(live.flare, { a: Math.atan2(dot(n, DISC_Y), dot(n, DISC_X)) + .25, r: 3, w: .75, z: Math.min(2.3, 1.15 + gb / 22), ring: 2.1 });
   live.boost = Math.max(live.boost, 1.14);
+  thud(b.w.bytes);
 }
 
 /** Into the Recycle Bin: they fall in, and come back as embers in the closest orbit. */

@@ -230,6 +230,16 @@ public sealed partial class Advisor(DriveIndex x, KnownPlaces known, Picker pick
         where u.Bytes >= GB / 2 && u.Bytes * 1.2 < room && x.Has(u.Row, NodeFlags.Personal) && (Category)x.Category(u.Row) != Category.Apps && !InOneDrive(x.Path(u.Row)) && Free(u.Row) && Days(x.FolderTouched(u.Row)) >= 365 && protection.Check(x.Path(u.Row)).Guard == Guard.Free
         select One(u.Row);
 
+    /// <summary>Everything of the person's own that is large, has not changed for three months and would fit on another drive. The largest first.</summary>
+    /// <remarks>A folder at the top of a drive with a long number for a name was left by an installer, and is nobody's own.</remarks>
+    public List<Suggestion> CouldMove(long room)
+    {
+        _taken.Clear();
+        return [.. (from u in picker.Units
+                    where u.Bytes >= GB / 4 && u.Bytes * 1.1 < room && !(x.Parent(u.Row) == 0 && x.Name(u.Row) is { Length: >= 16 } n && n.All(char.IsAsciiHexDigit)) && x.Has(u.Row, NodeFlags.Personal) && (Category)x.Category(u.Row) != Category.Apps && !InOneDrive(x.Path(u.Row)) && Free(u.Row) && Days(x.FolderTouched(u.Row)) >= 90 && protection.Check(x.Path(u.Row)).Guard == Guard.Free
+                    select One(u.Row)).Take(60)];
+    }
+
     IEnumerable<Suggestion?> Assisted()
     {
         foreach (var (path, name, note) in new[] { (@"Windows\SoftwareDistribution\Download", "Downloaded updates", "Already installed"), ("Windows.old", "Previous version of Windows", "Lets you go back to it"), ("$Windows.~BT", "Upgrade files", "Left by a Windows upgrade"), ("$Windows.~WS", "Upgrade files", "Left by a Windows upgrade"), (@"Windows\Temp", "Windows’ own temporary files", (string?)null) })

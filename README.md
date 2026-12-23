@@ -10,7 +10,7 @@ A storage manager for Windows whose whole interface is a black hole. The files, 
 
 ## Open it
 
-Download the installer from the [latest release](../../releases/latest) and run it. It needs 64-bit Windows 10 or 11 and no administrator rights. The installer isn't signed, so Windows may warn that it comes from an unknown publisher.
+Download the installer from the [latest release](../../releases/latest) and run it. It needs 64-bit Windows 10 or 11 and no administrator rights. The installer isn't signed yet, so Windows may warn that it comes from an unknown publisher.
 
 When there is a newer version, the app tells you. Press **Update now** and it downloads the update, closes, installs it and opens again. It never updates without that click.
 
@@ -20,12 +20,19 @@ When there is a newer version, the app tells you. Press **Update now** and it do
 - **Takes several things at once.** Hold Ctrl and click planets, or draw a box around them, then drag one into the hole and they all go.
 - **Shows what grew.** Compare a drive with yesterday, last week or last month.
 - **Keeps what you want kept.** Anything on your keep list is never suggested.
+- **Finds photos that look alike**, such as five shots of the same moment, and lets you leaf through them before anything goes.
+- **Goes back in time.** Slide through your earlier scans and watch planets grow and shrink.
+- **Says which programs you don't use**, with when you last opened each one and its own uninstaller.
+- **Moves large things to another drive** when they don't have to go.
+- **Tells you how the drive is doing** when you open it: what it gained, mostly from what, and when it will be full.
 - **Finds identical files**, old installers, caches, leftovers and large things you haven't touched in years.
 - **Shows the same drive in other ways:** as galaxies by type, as a list, or as a map of blocks.
 
 | Free up space | What grew |
 | --- | --- |
 | ![A list of safe things to delete that add up to 25 GB](docs/free-up.webp) | ![The folders that gained the most in the last seven days](docs/what-grew.webp) |
+| **Time travel** | **Four colours for the disc** |
+| ![The drive as it was two months ago, with a chart to slide along](docs/time-travel.webp) | ![The same drive around a blue disc](docs/blue.webp) |
 | **Right-click a planet** | **Galaxies by type** |
 | ![The menu for a planet: look inside, show in File Explorer, keep, move, delete](docs/menu.webp) | ![Pictures, videos, games and the rest, each as a galaxy](docs/galaxy.webp) |
 
@@ -34,11 +41,11 @@ When there is a newer version, the app tells you. Press **Update now** and it do
 - It never deletes anything by itself.
 - What you delete goes to the Recycle Bin, where you can restore it. Emptying the bin always asks first, and so does deleting something the bin has no room for.
 - Windows' own files and installed programs can't be thrown in. Programs are removed with their own uninstaller.
-- When files are identical, one of them always stays.
+- When files are identical, or photos look alike, one of them always stays.
 
 ## Privacy
 
-What the app finds on your drives stays on your PC, together with its settings and the last scan, in `%LocalAppData%\EventHorizon`. The app goes online for one thing: once a day it asks GitHub whether there is a newer version. It sends nothing about you or your files, and you can turn it off in Settings. If you press Update now, it downloads the installer from this project's releases, and runs it only if it matches the fingerprint GitHub lists for it.
+What the app finds on your drives stays on your PC, together with its settings, earlier scans and the clean-up history, in `%LocalAppData%\EventHorizon`. The app goes online for one thing: once a day it asks GitHub whether there is a newer version. It sends nothing about you or your files, and you can turn it off in Settings. If you press Update now, it downloads the installer from this project's releases, and runs it only if it matches the fingerprint GitHub lists for it.
 
 ## Build it
 
@@ -50,6 +57,8 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and [Node.js](
 | Run the tests | `dotnet run --project tests/EventHorizon.Tests -c Release` |
 | Make `dist\app` and the installer | `dotnet build installer` |
 | Make the pictures on this page | `node docs/example/record.mjs` |
+
+[docs/SIGNING.md](docs/SIGNING.md) says how to sign the installer once there is a certificate.
 
 ## Where things are
 

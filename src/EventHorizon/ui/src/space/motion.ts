@@ -223,7 +223,7 @@ function least(b: Body, boxes: Box[], right: number): Place {
     for (const q of PLACES[n](b)) {
       const x0 = b.p!.x + q[0] - q[2] / 2, y0 = b.p!.y + q[1] - 8, x1 = x0 + q[2], y1 = y0 + 16, all = q[2] * 16;
       if (x0 < 8 || x1 > right - 8 || y1 > V.H - 6) cost += 9;
-      for (const r of boxes) if (r[4] !== b) cost += Math.max(0, Math.min(x1, r[2]) - Math.max(x0, r[0])) * Math.max(0, Math.min(y1, r[3]) - Math.max(y0, r[1])) / all * (r[5] ? .8 : 4);
+      for (const r of boxes) if (r[4] !== b) cost += Math.max(0, Math.min(x1, r[2] + (r[5] ? 0 : 6)) - Math.max(x0, r[0] - (r[5] ? 0 : 6))) * Math.max(0, Math.min(y1, r[3]) - Math.max(y0, r[1])) / all * (r[5] ? .8 : 12);
     }
     if (cost < best) { best = cost; pick = n; }
   }
@@ -241,7 +241,7 @@ function names(dt: number) {
     if (!(Math.abs((b.last.ny ?? 0) - b.ny) < .03)) { b.last.ny = b.ny; b.el.style.setProperty('--v', b.ny.toFixed(2)); }
   }
   if (V.frame % 8 === 0) {
-    const up = W - pw < 500, boxes: Box[] = [[0, H - 180, 336, H, 0], ...(live.tip >= 0 ? [W < 1000 ? [W / 2 - 196, 60, W / 2 + 196, 230, 0] : [W / 2 - 196, H - 170, W / 2 + 196, H, 0]] as Box[] : []), ...(live.bar ? [[...live.bar, 0]] as Box[] : []), [0, 0, W, 56, 0], up ? [W - pw - 130, 56, W - pw, 96, 0] : [W - pw - 130, H - 58, W - pw, H, 0]];
+    const up = W - pw < 500, boxes: Box[] = [[0, H - 204, 336, H, 0], ...(live.tip >= 0 ? [W < 1000 ? [W / 2 - 196, 60, W / 2 + 196, 230, 0] : [W / 2 - 196, H - 170, W / 2 + 196, H, 0]] as Box[] : []), ...(live.bar ? [[...live.bar, 0]] as Box[] : []), [0, 0, W, 56, 0], up ? [W - pw - 130, 56, W - pw, 96, 0] : [W - pw - 130, H - 58, W - pw, H, 0]];
     if (drop.at) boxes.push([drop.at[0] - 104, drop.at[1] - 4, drop.at[0] + 104, drop.at[1] + 44, 0]);
     const hit = (x: Box, b: Body, m: number, z = 0) => x[0] < 8 || x[2] > W - pw - 8 || x[3] > H - 6 || boxes.some(r => {
       if (r[4] === b) return false;

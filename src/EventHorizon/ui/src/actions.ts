@@ -32,12 +32,12 @@ export function first(all: World[]): World[] | null {
 }
 
 /** Asks first, then moves things to the Recycle Bin. */
-export async function remove(items: World[], copies: World[] = []) {
+export async function remove(items: World[], copies: World[] = []): Promise<string[]> {
   const wanted = items.length + copies.length, now = first([...items, ...copies]);
   // what does not fit stays chosen, for when the bin has been emptied
   if (now?.length) { items = items.filter(w => now.includes(w)); copies = copies.filter(w => now.includes(w)); }
   const all = [...items, ...copies], n = all.length, c = card();
-  if (!n) return;
+  if (!n) return [];
   const bytes = total(all), used = c ? c.total - c.free : 0, limit = S.facts?.binLimit ?? 0, one = n === 1, held = S.facts?.bin ?? 0;
   const care = (items.some(w => w.kept === 'yes') ? `${one ? 'This is' : 'Some of these are'} on your keep list. ` : items.some(w => w.kept) ? `Something on your keep list is inside${one ? '' : ' one of these'}. ` : '')
     + (items.some(w => w.care && !w.kept) ? `A program keeps ${one ? 'this' : 'some of these'} and may lose settings or saved data. Close the program first. ` : '');
@@ -46,22 +46,22 @@ export async function remove(items: World[], copies: World[] = []) {
     if (await ask({
       title: `Delete ${one ? 'this' : plural(n, 'item')} permanently?`, items: all, bad: true, yes: 'Delete permanently', no: `Keep ${them(n)}`,
       text: `${care}${one ? `This is ${say(bytes)}` : `Each of these is over ${say(limit)}`}, and the Recycle Bin on ${letter()} holds ${say(limit)} at most. So ${one ? 'it' : 'they'} cannot wait there, and cannot be restored afterwards.`,
-    })) await deleteForGood(items, copies);
-    return;
+    })) return deleteForGood(items, copies);
+    return [];
   }
   const yes = await ask({
     title: `Move ${n < wanted ? `${n} of ${plural(wanted, 'item')}` : one ? 'this' : plural(n, 'item')} to the Recycle Bin?`, items: all,
     text: `${n < wanted ? `The bin on ${letter()} holds ${say(limit)} at most${held > 0 ? `, and ${say(held)} is in it already` : ''}. So ${one ? 'this goes' : 'these go'} first, and the rest stays selected until you have emptied it. ` : ''}${care}${copies.length && !items.length ? 'Each copy is compared with the one that stays, byte for byte, right before it goes. ' : ''}You can restore ${them(n)} until you empty the bin. Emptying it gives back ${say(bytes)}${c && percent(used, c.total) !== percent(used - bytes, c.total) ? ` and takes ${letter(c.root)} from ${percent(used, c.total)}% to ${percent(used - bytes, c.total)}% full` : ''}.`,
     yes: 'Move to Recycle Bin', no: `Keep ${them(n)}`,
   });
-  if (yes) await recycle(items, copies, true);
+  return yes ? recycle(items, copies, true) : [];
 }
 
 /** Everything that is chosen. */
 export const review = () => void remove(...split(chosen()));
 
 /** Moves things to the Recycle Bin. They start falling at once, and come back out if Windows refuses. */
-export async function recycle(items: World[], copies: World[], confirmed: boolean, drop?: (b: Body) => Drop, makeRoom = false) {
+export async function recycle(items: World[], copies: World[], confirmed: boolean, drop?: (b: Body) => Drop, makeRoom = false): Promise<string[]> {
   const all = [...items, ...copies], bodies = planets(all);
   if (drop) fallIn(bodies, drop); else fallIn(bodies);
   S.sel = null; S.detail = null;
@@ -87,26 +87,30 @@ export async function recycle(items: World[], copies: World[], confirmed: boolea
   gone = done.gone;
   if (done.gone.length) toast(`${all.length === 1 ? `${esc(all[0].name)} is` : `${plural(all.length, 'item')}, ${say(done.bytes)}, are`} in the Recycle Bin.${done.text ? ' ' + esc(done.text) : ''}<button data-do="undo">Undo</button>`, 10000);
   await reload();
-  if (done.gone.length && done.outcome !== 'TooBig' && done.outcome !== 'BinFull') return;
+  if (done.gone.length && done.outcome !== 'TooBig' && done.outcome !== 'BinFull') return done.gone;
   const rest = (l: World[]) => l.filter(w => !left.has(w.key.toLowerCase()));
   if (done.outcome === 'TooBig') {
-    if (await ask({ title: 'This cannot go to the Recycle Bin', items: rest(all), text: `${done.text} It cannot be restored afterwards.`, yes: 'Delete permanently', no: 'Keep it', bad: true })) await deleteForGood(rest(items), rest(copies));
+    if (await ask({ title: 'This cannot go to the Recycle Bin', items: rest(all), text: `${done.text} It cannot be restored afterwards.`, yes: 'Delete permanently', no: 'Keep it', bad: true })) return [...done.gone, ...await deleteForGood(rest(items), rest(copies))];
   } else if (done.outcome === 'BinFull') {
-    if (await ask({ title: 'Make room in the Recycle Bin?', text: `${done.text} Those older things cannot be restored afterwards.`, yes: 'Make room', no: 'Keep everything', bad: true })) await recycle(rest(items), rest(copies), confirmed, undefined, true);
+    if (await ask({ title: 'Make room in the Recycle Bin?', text: `${done.text} Those older things cannot be restored afterwards.`, yes: 'Make room', no: 'Keep everything', bad: true })) return [...done.gone, ...await recycle(rest(items), rest(copies), confirmed, undefined, true)];
   } else if (done.outcome !== 'Done') toast(esc(done.text || 'Windows could not do that.'), 9000);
+  return done.gone;
 }
 
-async function deleteForGood(own: World[], copies: World[]) {
+async function deleteForGood(own: World[], copies: World[]): Promise<string[]> {
+  let went: string[] = [];
   const items = [...own, ...copies];
   for (const w of items) S.pick.delete(w.key);
   vanish(planets(items));
   void go({ sel: null });
   try {
     const r = await whileBusy(() => call<Done>('deleteForGood', { keys: own.map(w => w.key), copies: copies.map(w => w.key) }));
+    went = r.gone;
     if (r.outcome !== 'Done') { for (const b of planets(items)) if (!r.gone.includes(b.w.key)) comeBack(b); toast(esc(r.text), 9000); }
     else toast(`Deleted. ${say(r.bytes)} more is free.`);
   } catch (e) { planets(items).forEach(comeBack); toast(esc((e as Error).message)); }
   await reload();
+  return went;
 }
 
 export async function undo() {
@@ -151,6 +155,20 @@ export async function move(items: World[]) {
     if (r.gone.length) toast(`Moved ${items.length === 1 ? esc(items[0].name) : plural(r.gone.length, 'item')}.${r.text ? ' ' + esc(r.text) : ''}`); else if (r.text) toast(esc(r.text), 8000);
     if (r.gone.length) { S.sel = null; S.detail = null; for (const w of items) S.pick.delete(w.key); await reload(); void call('catchUp'); }
   } catch (e) { toast(esc((e as Error).message)); }
+}
+
+/** To the other drive, into a folder that says where they came from. */
+export async function across(items: World[]) {
+  const to = S.data?.to?.slice(0, 2), n = items.length, bytes = total(items);
+  if (!to || !n) return;
+  if (!await ask({ title: `Move ${n === 1 ? 'this' : plural(n, 'item')} to ${to}?`, items, text: `${n === 1 ? 'It goes' : 'They go'} into ${to}\\Moved from ${letter()[0]}, and ${letter()} gets ${say(bytes)} back. Programs and shortcuts that point to the old place will not find ${them(n)} there any more.`, yes: `Move to ${to}`, no: `Leave ${them(n)}` })) return;
+  try {
+    const r = await whileBusy(() => call<Done>('moveAcross', { keys: items.map(w => w.key) }));
+    toast(r.gone.length ? `${r.gone.length === 1 ? `${esc(items[0].name)} is` : `${plural(r.gone.length, 'item')} are`} on ${to} now.${r.text ? ' ' + esc(r.text) : ''}` : esc(r.text || 'Nothing was moved.'), 8000);
+    if (r.gone.length) for (const w of items) S.pick.delete(w.key);
+  } catch (e) { toast(esc((e as Error).message), 8000); }
+  await reload();
+  void call('catchUp');
 }
 
 /** Puts things on the keep list, or takes them off. */

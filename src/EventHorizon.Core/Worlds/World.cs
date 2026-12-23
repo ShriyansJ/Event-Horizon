@@ -25,6 +25,8 @@ public sealed record World(
     public bool Hidden { get; init; }
     /// <summary>A few words about this one in particular, such as where its identical copy is.</summary>
     public string? Note { get; init; }
+    /// <summary>When a program was last opened, where that is what the page is about.</summary>
+    public DateTime? UsedUtc { get; init; }
 }
 
 /// <summary>What is on the stage at one time: the worlds to draw, plus how much is not drawn.</summary>

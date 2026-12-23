@@ -7,6 +7,7 @@ import { bodyOf, sky } from './bodies';
 import { faceOf } from './faces';
 import { galaxies, placeOf, pointed } from './galaxies';
 import { gaps } from './motion';
+import { accentRgb, glowOf, keyOf, tint, toned } from './tone';
 import { rgb } from '../math';
 
 /* Putting the picture on the screen, back to front. */
@@ -45,7 +46,7 @@ export function drawHole() {
   };
   const gas = (p: typeof g.light, b: number[], ring: number) => {
     gl.scissor(b[0], b[1], b[2], b[3]);
-    use(p, { R: [O.w, O.h], shift: [cam.sx, cam.sy], cam: P, X, Y, Z, N: DISC, A: DISC_X, F: LENS, T: V.time, boost: live.boost, ring, hot: [live.flare.a, live.flare.r, live.flare.z, live.flare.w], ign: [live.front, live.glow + live.flare.ring], px: 2 * Math.hypot(...P) / (LENS * O.h) });
+    use(p, { R: [O.w, O.h], shift: [cam.sx, cam.sy], cam: P, X, Y, Z, ...tint(), N: DISC, A: DISC_X, F: LENS, T: V.time, boost: live.boost, ring, hot: [live.flare.a, live.flare.r, live.flare.z, live.flare.w], ign: [live.front, live.glow + live.flare.ring], px: 2 * Math.hypot(...P) / (LENS * O.h) });
     picture(p, 'gas', g.gas!, 0);
     fill(O);
   };
@@ -64,7 +65,7 @@ export function drawHole() {
     blur(g.quarter, g.a, 1, 0); blur(g.a, g.b, 0, 1); blur(g.b, g.c, 1, 0); blur(g.c, g.d, 0, 1);
   }
   wipe(null, [box[0] - 260, box[1] - 260, box[2] + 520, box[3] + 520]);
-  use(g.finish, { R: [screen.width, screen.height], dim: S.settings.dim ? .5 : 1 });
+  use(g.finish, { R: [screen.width, screen.height], glow: glowOf(), dim: S.settings.dim ? .5 : 1 });
   picture(g.finish, 't', O, 0); picture(g.finish, 'b1', g.b, 1); picture(g.finish, 'b2', g.d, 2);
   fill(null);
   gl.disable(gl.SCISSOR_TEST);
@@ -84,7 +85,7 @@ const space = () => ({ P: eye.P, X: eye.X, Y: eye.Y, Z: eye.Z, hc: [eye.hx, eye.
 interface Look { f: Face; x: number; y: number; r: number; L: V3; col?: V3; col2?: V3; rn: V3; op: number; ring: boolean; spin: number; lum: number; heat?: number; pull?: V3 | null }
 function planet(o: Look) {
   const { f, pull } = o, ext = o.r * V.dpr * (o.ring ? f.rv[1] + .08 : 1.17) * (1 + (pull ? pull[2] : 0) * 1.3);
-  use(gpu!.planet[f.k], { ctr: [o.x * V.dpr, screen.height - o.y * V.dpr], res: [screen.width, screen.height], ext, rad: o.r * V.dpr, L: o.L, col: o.col ?? f.col, col2: o.col2 ?? f.col2, rn: o.rn, seed: f.seed, v: f.v, rv: f.rv, op: o.op, ring: o.ring ? 1 : 0, spin: o.spin, lum: o.lum, heat: o.heat ?? 0, pull: pull ?? [1, 0, 0] });
+  use(gpu!.planet[f.k], { ctr: [o.x * V.dpr, screen.height - o.y * V.dpr], res: [screen.width, screen.height], ext, rad: o.r * V.dpr, key: keyOf(), L: o.L, col: o.col ?? f.col, col2: o.col2 ?? f.col2, rn: o.rn, seed: f.seed, v: f.v, rv: f.rv, op: o.op, ring: o.ring ? 1 : 0, spin: o.spin, lum: o.lum, heat: o.heat ?? 0, pull: pull ?? [1, 0, 0] });
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
@@ -125,7 +126,7 @@ export function drawStreams() {
     const s = f.t / f.d * 1.06, spread = step(.10, .75, s) * .42, on = step(.08, .30, s) * (1 - step(1.10, 1.24, s));
     if (on < .01) continue;
     onTop(); gl.blendFunc(gl.ONE, gl.ONE);
-    const w = faceOf(b), u = { ...space(), pa: [f.r0, f.a0, f.K, f.y], off: [f.ox * 2 / V.H, -f.oy * 2 / V.H], s, spread, op: on, dp: V.dpr, tint: w.col, seed: w.seed };
+    const w = faceOf(b), u = { ...space(), ...tint(), pa: [f.r0, f.a0, f.K, f.y], off: [f.ox * 2 / V.H, -f.oy * 2 / V.H], s, spread, op: on, dp: V.dpr, tint: w.col, seed: w.seed };
     gl.bindVertexArray(gpu.ribbon.a);
     use(gpu.stream, { ...u, wd: b.dia * V.dpr * (b.k || 1) * mix(1, .42, step(.1, .7, s)) });
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 1442);
@@ -136,11 +137,11 @@ export function drawStreams() {
   for (const q of live.bursts) if (q.t > 0) {
     onTop(); gl.blendFunc(gl.ONE, gl.ONE);
     gl.bindVertexArray(gpu.sparkDots.a);
-    use(gpu.sparks, { ...space(), pa: [1, 0, 0, 0], off: [0, 0], s: 0, spread: 0, op: 1, dp: V.dpr, tint: q.col, mode: 1, t: q.t, at: q.pos, r0: q.r0 || 1 });
+    use(gpu.sparks, { ...space(), ...tint(), pa: [1, 0, 0, 0], off: [0, 0], s: 0, spread: 0, op: 1, dp: V.dpr, tint: q.col, mode: 1, t: q.t, at: q.pos, r0: q.r0 || 1 });
     gl.drawArrays(gl.POINTS, 0, 900);
     // one soft flash behind the sparks
     gl.bindVertexArray(gpu.flash.a);
-    use(gpu.galaxy, { ...space(), C: q.pos, U: [0, 0, 0], V: [0, 0, 0], N: [0, 0, 0], rg: (q.r0 || 1) * (3.4 + 3 * q.t), turn: 0, dp: V.dpr, op: .40 * step(0, .14, q.t) * Math.exp(-q.t * 6.5), col: [1, .44, .13], soft: 1 });
+    use(gpu.galaxy, { ...space(), C: q.pos, U: [0, 0, 0], V: [0, 0, 0], N: [0, 0, 0], rg: (q.r0 || 1) * (3.4 + 3 * q.t), turn: 0, dp: V.dpr, op: .40 * step(0, .14, q.t) * Math.exp(-q.t * 6.5), col: toned([1, .44, .13]), soft: 1 });
     gl.drawArrays(gl.POINTS, 0, 1);
   }
   gl.bindVertexArray(null);
@@ -167,7 +168,7 @@ export function drawLines() {
     });
     // a scan shows how far it has got as a bright arc around the hole
     const c = S.scan && S.drives.find(d => d.root === S.scan!.drive);
-    if (S.scan && c && S.scan.drive === S.drive) { const all = c.read || (c.total - c.free) * .9; line(7.75, .9 * a, .9 * a, 1.6, [2.7708 - cam.az, clamp(S.scan.bytes / Math.max(1, all), .004, 1) * 6.2832], [.949, .690, .424]); }
+    if (S.scan && c && S.scan.drive === S.drive) { const all = c.read || (c.total - c.free) * .9; line(7.75, .9 * a, .9 * a, 1.6, [2.7708 - cam.az, clamp(S.scan.bytes / Math.max(1, all), .004, 1) * 6.2832], accentRgb()); }
   }
   if (live.galaxy > .02) {
     for (const r of [26, 29]) line(r, live.galaxy * .085, live.galaxy * .045);

@@ -4,6 +4,7 @@ import { S } from '../state';
 import { $, V, live } from '../space/stage';
 import { locked, sky } from '../space/bodies';
 import { asking } from './ask';
+import { viewing } from './viewer';
 
 /* Four short tips for the first time. Each one points at the real thing, and they come once. */
 
@@ -28,7 +29,7 @@ function about(n: number): Body[] {
 }
 
 export function tipTick() {
-  const quiet = S.sec !== 'overview' || S.view !== 'orbit' || S.sel || S.folder || S.pick.size || live.intro || live.drag || live.falls.length || asking() || !S.data || S.data.worlds.length < 3 || S.data.key === 'arriving' || !!live.menu;
+  const quiet = S.sec !== 'overview' || S.view !== 'orbit' || S.sel || S.folder || S.pick.size || live.intro || live.drag || live.falls.length || asking() || viewing() || !S.data || S.data.worlds.length < 3 || S.data.key === 'arriving' || !!live.menu;
   const n = S.tips && !quiet ? at : -1;
   if (n === shown) return;
   shown = n;

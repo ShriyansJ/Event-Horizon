@@ -30,6 +30,7 @@ const SHAPES: Record<string, string> = {
   group: '<circle cx="7" cy="9" r="2.2"/><circle cx="15.5" cy="7" r="1.6"/><circle cx="17" cy="14.5" r="2.6"/><circle cx="9.5" cy="16.5" r="1.5"/>',
   grew: '<path d="M4 17l5.5-5.5 3.5 3.5L20 8M15 8h5v5"/>',
   keep: '<path d="M12 3.8l7 2.4v5.3c0 4.3-2.9 7.3-7 8.7-4.1-1.4-7-4.4-7-8.7V6.2z"/>',
+  left: '<path d="M14.5 6l-6 6 6 6"/>', right: '<path d="M9.5 6l6 6-6 6"/>', play: '<path d="M8 5.5v13l10-6.5z" fill="currentColor"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
 };
 

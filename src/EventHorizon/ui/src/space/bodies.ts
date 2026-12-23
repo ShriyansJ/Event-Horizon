@@ -119,7 +119,8 @@ export type How =
 
 export const animated = () => S.view === 'orbit' && !reduced;
 
-export function show(worlds: World[], bin: World[], scene: string, how: How) {
+/** @param scale the size the largest planet stands for. Without one it is the largest of this set. */
+export function show(worlds: World[], bin: World[], scene: string, how: How, scale = 0) {
   const before = [...sky.ghosts, ...sky.shown].filter(b => b.op > .03 && b.p && !b.fall), seen = new Set(sky.shown);
   // something that has just gone into the hole turns up in the bin: it is the same planet
   for (const w of bin) {
@@ -135,7 +136,7 @@ export function show(worlds: World[], bin: World[], scene: string, how: How) {
     comeBack(b);
   }
   const inOrbit = worlds.map(w => bodyOf(w, scene)), inBin = bin.map(w => bodyOf(w, scene)), next = [...new Set([...inOrbit, ...inBin])];
-  const top = Math.max(1, ...worlds.filter(w => !w.group).map(weight));
+  const top = scale || Math.max(1, ...worlds.filter(w => !w.group).map(weight));
   const fit = (b: Body) => 26 + 54 * Math.sqrt(Math.min(b.w.group ? .55 : 1, weight(b.w) / top));
   for (const b of inOrbit) { if (!b.fall) b.st = 'ok'; setRing(b, Math.max(0, ringOf(b.w.days))); b.diaTo = fit(b); b.big = weight(b.w) >= top * .34 || b.w.group; }
   for (const b of inBin) { b.st = 'bin'; if (!b.fall) setRing(b, 0); b.diaTo = Math.min(64, fit(b)); b.big = false; }
@@ -229,6 +230,6 @@ export function dropGuest(b: Body) {
 }
 
 /** Can the person pick it up and drop it in the hole? */
-export const locked = (b: Body) => !!b.w.lock || b.w.group || b.w.key.startsWith('~');
+export const locked = (b: Body) => S.sec === 'time' || !!b.w.lock || b.w.group || b.w.key.startsWith('~');
 export const folderOf = (b: Body) => b.w.in || parent(b.w.key);
 export const onScreen = (b: Body) => project(seat(b));

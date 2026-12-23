@@ -51,13 +51,13 @@ public sealed partial class Library
     {
         var targets = TargetsOf(keys, out long bytes);
         if (targets.Count == 0) return new(nameof(Outcome.Missing), "It is no longer there.", [], 0);
-        return After(await _actions.Recycle(targets, bytes, confirmed, makeRoom, owner), bytes);
+        return After(await _actions.Recycle(targets, bytes, confirmed, makeRoom, owner), bytes, "bin");
     }
 
     /// <summary>For identical files: each is compared, byte for byte, with one that is staying, right before it goes.</summary>
-    public Task<Done> RecycleCopies(string[] paths, bool makeRoom, nint owner) => Copies(paths, (copy, keep) => _actions.RecycleCopy(copy, keep, makeRoom, owner));
+    public Task<Done> RecycleCopies(string[] paths, bool makeRoom, nint owner) => Copies(paths, "bin", (copy, keep) => _actions.RecycleCopy(copy, keep, makeRoom, owner));
 
-    async Task<Done> Copies(string[] paths, Func<Target, string, Task<ActionResult>> remove)
+    async Task<Done> Copies(string[] paths, string how, Func<Target, string, Task<ActionResult>> remove)
     {
         var gone = new List<string>();
         long bytes = 0;
@@ -71,9 +71,9 @@ public sealed partial class Library
             var r = await remove(target, keep);
             if (r.Outcome == Outcome.Done) { gone.AddRange(r.Gone); bytes += size; continue; }
             text = r.Text;
-            if (r.Outcome is Outcome.TooBig or Outcome.BinFull) { After(new ActionResult(Outcome.Partly, text, gone), bytes); return new(r.Outcome.ToString(), text, gone, bytes); }
+            if (r.Outcome is Outcome.TooBig or Outcome.BinFull) { After(new ActionResult(Outcome.Partly, text, gone), bytes, how); return new(r.Outcome.ToString(), text, gone, bytes); }
         }
-        return After(new ActionResult(gone.Count == 0 ? Outcome.Failed : text.Length == 0 ? Outcome.Done : Outcome.Partly, text, gone), bytes);
+        return After(new ActionResult(gone.Count == 0 ? Outcome.Failed : text.Length == 0 ? Outcome.Done : Outcome.Partly, text, gone), bytes, how);
     }
 
     /// <param name="copies">Of identical files, which are compared once more like on the way to the bin.</param>
@@ -83,17 +83,19 @@ public sealed partial class Library
         if (keys.Length > 0)
         {
             var targets = TargetsOf(keys, out long bytes);
-            done = After(await _actions.DeleteForGood(targets, owner), bytes);
+            done = After(await _actions.DeleteForGood(targets, owner), bytes, "gone");
         }
         if (copies.Length == 0 || done.Outcome != nameof(Outcome.Done)) return done;
-        var also = await Copies(copies, (copy, keep) => _actions.DeleteCopyForGood(copy, keep, owner));
+        var also = await Copies(copies, "gone", (copy, keep) => _actions.DeleteCopyForGood(copy, keep, owner));
         return also with { Gone = [.. done.Gone, .. also.Gone], Bytes = done.Bytes + also.Bytes };
     }
 
     public async Task<Done> Move(string[] keys, string folder, nint owner)
     {
         var targets = TargetsOf(keys, out long bytes);
-        var done = After(await _actions.Move(targets, folder, owner), bytes);
+        // on the same drive nothing is gained by it, so that is not worth remembering
+        bool across = targets.Count > 0 && !string.Equals(Path.GetPathRoot(targets[0].Path), Path.GetPathRoot(folder), StringComparison.OrdinalIgnoreCase);
+        var done = After(await _actions.Move(targets, folder, owner), bytes, across ? "moved" : null, folder);
         if (done.Gone.Count > 0)
         {
             ScanSoon(Path.GetPathRoot(folder)!);
@@ -105,7 +107,8 @@ public sealed partial class Library
         return done;
     }
 
-    Done After(ActionResult r, long bytes)
+    /// <param name="how">What this is called in the history, or null when it does not belong there.</param>
+    Done After(ActionResult r, long bytes, string? how, string? to = null)
     {
         if (r.Gone.Count == 0) return Say(r, 0);
         long moved = 0;
@@ -121,6 +124,7 @@ public sealed partial class Library
             _copies = _copies.Without(Gone);
         }
         SaveLater();
+        if (how is not null) Past_.Add(how, Path.GetPathRoot(r.Gone[0]) ?? "", moved > 0 ? moved : bytes, r.Gone, to);
         return Say(r, moved > 0 ? moved : bytes);
     }
 
@@ -136,6 +140,14 @@ public sealed partial class Library
 
     /// <returns>Where it is now.</returns>
     public string Restore(string id)
+    {
+        long bytes = RecycleBin.List(Path.GetPathRoot(id) ?? "").FirstOrDefault(b => b.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.Bytes ?? 0;
+        string to = Return(id);
+        Past_.Add("back", Path.GetPathRoot(to) ?? "", bytes, [to]);
+        return to;
+    }
+
+    string Return(string id)
     {
         string to = RecycleBin.Restore(id);
         lock (_gate)
@@ -155,17 +167,23 @@ public sealed partial class Library
         int n = 0;
         foreach (var on in paths.GroupBy(p => Path.GetPathRoot(p) ?? "", StringComparer.OrdinalIgnoreCase))
         {
-            var last = RecycleBin.List(on.Key).GroupBy(b => b.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.MaxBy(b => b.WhenUtc)!.Id, StringComparer.OrdinalIgnoreCase);
+            var last = RecycleBin.List(on.Key).GroupBy(b => b.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.MaxBy(b => b.WhenUtc)!, StringComparer.OrdinalIgnoreCase);
+            var back = new List<string>();
+            long bytes = 0;
             foreach (var p in on)
-                if (last.TryGetValue(p, out var id))
-                    try { Restore(id); n++; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* it is counted as not restored */ }
+                if (last.TryGetValue(p, out var it))
+                    try { back.Add(Return(it.Id)); bytes += it.Bytes; n++; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* it is counted as not restored */ }
+            Past_.Add("back", on.Key, bytes, back);
         }
         return n;
     }
 
     public void EmptyBin(string root, nint owner)
     {
+        var before = RecycleBin.List(root);
         RecycleBin.Empty(root, owner);
+        var left = RecycleBin.List(root);
+        Past_.Add("emptied", root, before.Sum(b => b.Bytes) - left.Sum(b => b.Bytes), [.. before.ExceptBy(left.Select(b => b.Id), b => b.Id).OrderByDescending(b => b.Bytes).Select(b => b.Path)]);
         lock (_gate)
         {
             // what the scan counted inside the bin is gone too

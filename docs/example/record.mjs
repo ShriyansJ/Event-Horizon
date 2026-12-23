@@ -77,6 +77,9 @@ async function stills() {
   await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', windowsVirtualKeyCode: 27 });
   await click('[data-arg=well]'); await js('advance(120)'); await click('#pin [data-do=goal][data-arg="25"]'); await js('advance(120)'); await save('free-up.webp');
   await click('[data-arg=grew]'); await js('advance(240)'); await save('what-grew.webp');
+  await click('#pin .tabs [data-arg=time]'); await js('advance(240)'); for (let i = 0; i < 11; i++) await click('#pin [data-do=step][data-arg="-1"]'); await js('advance(240)'); await save('time-travel.webp');
+  await click('[data-arg=settings]'); await js('advance(60)'); await click('.discs [data-arg=blue]'); await click('[data-arg=overview]'); await js('advance(300)'); await save('blue.webp');
+  await click('[data-arg=settings]'); await js('advance(60)'); await click('.discs [data-arg=amber]'); await js('advance(240)');
   await click('[data-arg=overview]'); await click('[data-do=mode][data-arg=galaxy]'); await js('advance(240)'); await save('galaxy.webp');
 }
 

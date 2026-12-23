@@ -6,6 +6,11 @@ import { $, V, live } from '../space/stage';
 import { chosen, ticking, total } from '../pick';
 import { besidePanel, nameOf } from './chrome';
 import { updateCard } from '../update';
+import { overOverview } from '../app';
+import { TONES } from '../space/tone';
+import { briefBlock } from './brief';
+import { history, moveto, similar, tabs, time, unused } from './more';
+import { pictured, thumb } from './viewer';
 
 /* The panel at the right: one page for each section, and one for whatever is selected. */
 
@@ -115,8 +120,8 @@ const PAGES: Partial<Record<typeof S.sec, () => Page>> = {
     const c = card();
     if (!c) return ['<h2>My Storage</h2>'];
     const used = c.total - c.free, hidden = Math.max(0, used - c.read), most = Math.max(...c.byCategory, hidden);
-    return [`<h2>My Storage</h2><p>Pick a drive to see its files in orbit, or a category to leave only that in view.</p>` + S.drives.map(d => {
-      const on = d.root === S.drive, u = d.total - d.free, k = on ? '#f2b06c' : '#8d8d92';
+    return [`<h2>My Storage</h2>${briefBlock()}<p>Pick a drive to see its files in orbit, or a category to leave only that in view.</p>` + S.drives.map(d => {
+      const on = d.root === S.drive, u = d.total - d.free, k = on ? 'var(--amber)' : '#8d8d92';
       return `<button class="row ${on ? 'on' : ''}" data-do="${on ? '' : 'drive'}" data-arg="${esc(d.root)}" aria-pressed="${on}">${icon('storage', k)}<div>${letter(d.root)} ${esc(d.label)}</div><span class="m">${say(u)}<i>of ${say(d.total)}</i></span><small class="under">${percent(u, d.total)}% occupied${d.scannedUtc ? `, scanned ${since(d.scannedUtc)}` : ', not scanned yet'}</small>${share(u, d.total, k)}</button>`;
     }).join('') + (c.scannedUtc ? `<div class="grp"><h3>What is on ${letter()}</h3><p>${plural(c.files, 'file')} in ${plural(c.folders, 'folder')}.${c.partial ? ' The scan was stopped early, so this is only part of it.' : ''}</p></div>` + CATS.map((k, i) => `<button class="row ${S.cat === i ? 'on' : ''}" data-do="category" data-arg="${i}" aria-pressed="${S.cat === i}">${icon(k.key, k.color)}<div>${k.name}${S.cat === i ? '<small>Showing only these. Choose again for everything</small>' : ''}</div>${amount(c.byCategory[i])}${share(c.byCategory[i], most, k.color)}</button>`).join('')
       + (hidden > used * .004 && !c.partial ? `<div class="row">${icon('info', '#8d8d92')}<div>Kept private by Windows<small>${c.denied ? `${plural(c.denied, 'folder')} that no app may read, such as restore points, and the drive’s own records` : 'The drive’s own records'}</small></div>${amount(hidden)}${share(hidden, most, '#5c5f68')}</div>` : '') : '')];
@@ -140,6 +145,8 @@ const PAGES: Partial<Record<typeof S.sec, () => Page>> = {
     return [`<span class="hero a">${figure(d.bytes)}</span><h2>held by copies</h2><p>${plural(d.count, 'file')} ${d.count === 1 ? 'exists' : 'exist'} more than once. They match byte for byte, so one of each is enough. Tick the ones to remove.</p><button class="act" data-do="spare">${icon('check')}${spare.every(w => S.pick.has(w.key)) ? 'Clear the selection' : 'Select every copy except the oldest'}</button>` + many.map(group).join('') + (many.length < d.bundles.length ? `<button class="more" data-do="expand" data-arg="${esc(S.drive + 'dups')}">Show all ${count(d.bundles.length)}</button>` : ''),
       `<span class="seg">${sel.length ? `<b>${count(sel.length)} selected</b><br>One of each stays` : 'Nothing selected'}</span><button class="btn" data-do="review" ${sel.length ? '' : 'disabled'}>${sel.length ? `Review ${say(total(sel))}…` : 'Review'}</button>`];
   },
+  similar: () => similar(id => open.has(S.drive + id)),
+  unused, moveto, history, time,
   temp: () => cleanup(),
   grew,
   well: () => S.plan ? planPage() : cleanup(),
@@ -152,7 +159,10 @@ const PAGES: Partial<Record<typeof S.sec, () => Page>> = {
   settings() {
     const s = S.settings, item = (k: string, on: boolean, name: string, say: string) => `<label class="row set"><div>${name}<small>${say}</small></div><input class="switch" type="checkbox" data-set="${k}" ${on ? 'checked' : ''}></label>`;
     return ['<h2>Settings</h2>' + (S.newest ? updateCard() : '') + item('startWithWindows', s.startWithWindows, 'Start with Windows', s.startWithWindows ? 'On, so the app opens when this PC starts' : 'Off, so the app only opens when you open it')
-      + item('motion', s.motion, 'Orbital motion', 'Turn off to hold every planet still') + item('dim', s.dim, 'Dim the disc', 'Lower brightness for long sessions') + item('showHidden', s.showHidden, 'Show hidden files', 'Things Windows hides, such as the page file') + item('explorerUnits', s.explorerUnits, 'Match File Explorer', 'Count 1 GB as 1,073,741,824 bytes, so figures agree with Windows')
+      + item('motion', s.motion, 'Orbital motion', 'Turn off to hold every planet still') + `<div class="row set"><div>Colour of the disc<small>${TONES[s.disc].name}</small></div><div class="discs" role="group" aria-label="Colour of the disc">${Object.entries(TONES).map(([k, t]) => `<button data-do="disc" data-arg="${k}" class="${k === s.disc ? 'on' : ''}" aria-pressed="${k === s.disc}" aria-label="${t.name}" title="${t.name}" style="--c:${t.css}"></button>`).join('')}</div></div>` + item('dim', s.dim, 'Dim the disc', 'Lower brightness for long sessions') + item('sounds', s.sounds, 'Quiet sounds', 'A soft rumble when something falls into the hole')
+      + item('brief', s.brief, 'Summary when the app opens', 'Once a day, when a lot has changed or a drive is nearly full') + item('showHidden', s.showHidden, 'Show hidden files', 'Things Windows hides, such as the page file') + item('explorerUnits', s.explorerUnits, 'Match File Explorer', 'Count 1 GB as 1,073,741,824 bytes, so figures agree with Windows')
+      + `<div class="grp"><h3>Low space</h3></div>` + item('watch', s.watch, 'Warn me when a drive is nearly full', 'Keeps a small icon by the clock after you close the window. To be warned from the moment this PC starts, turn on Start with Windows too')
+      + (s.watch ? `<div class="goal" role="group" aria-label="Warn below"><span>Below</span>${[5, 10, 25, 50].map(g => `<button data-do="watchBelow" data-arg="${g}" class="${g === s.watchBelow ? 'on' : ''}" aria-pressed="${g === s.watchBelow}">${g} GB</button>`).join('')}</div>` : '')
       + `<div class="grp"><h3>Scanning</h3><p>Only names, sizes and dates are read, and they never leave this PC.</p></div>` + item('findDuplicates', s.findDuplicates, 'Look for identical files', 'Compares your own files over 1 MB after a scan')
       + `<div class="row set"><div>Never scan${s.skip.length ? '' : '<small>No folders are left out</small>'}</div><button class="mt" data-do="addSkip">Add a folder…</button></div>${s.skip.map(f => `<div class="row">${icon('folder')}<div>${escPath(f)}</div><button class="mt" data-do="removeSkip" data-arg="${esc(f)}">Remove</button></div>`).join('')}`
       + `<div class="grp"><h3>Keep list</h3><p>${s.keep.length ? 'Never suggested, and the app asks before any of these go.' : 'Things you never want suggested for deletion. Right-click anything and choose Keep.'}</p>${s.keep.map(f => `<div class="row">${icon('keep')}<div>${escPath(f)}</div><button class="mt" data-do="unkeep" data-arg="${esc(f)}">Remove</button></div>`).join('')}</div>`
@@ -178,8 +188,10 @@ function detail(b: Body, d: Detail | null): Page {
     if (d.preview === 'text') look = d.text ? `<div class="look"><pre>${esc(d.text)}</pre></div>` : '';
     else if (d.preview === 'audio') look = `<div class="look"><audio controls preload="none" src="${src('media')}"></audio></div>`;
     else if (d.preview === 'video') look = `<div class="look wait"><video controls preload="none" poster="${src('thumb')}" src="${src('media')}"></video></div>`;
-    else look = `<button class="look wait" ${d.preview === 'image' ? `data-do="enlarge" data-arg="${src('media')}"` : 'data-do=""'} aria-label="Preview"><img alt="" src="${src('thumb')}" ${d.preview === 'image' ? `data-else="${src('media')}"` : ''}></button>`;
+    else look = `<button class="look wait" ${pictured(w) ? 'data-do="viewAround"' : 'data-do=""'} aria-label="Preview"><img alt="" src="${src('thumb')}" ${d.preview === 'image' ? `data-else="${src('media')}"` : ''}></button>`;
   }
+  const shots = S.shots?.key === w.key && S.shots.count ? S.shots : null, few = shots ? shots.items.filter(pictured).slice(0, 4) : [];
+  if (shots && few.length) look = `<button class="strip" data-do="viewShots"><span>${few.map(i => `<img alt="" src="${thumb(i)}">`).join('')}</span>${icon('image')}Look through ${plural(shots.count, 'photo or video', 'photos and videos')}</button>`;
   const listed = S.settings.keep.some(k => k.toLowerCase() === w.key.toLowerCase());
   const verdict = d?.verdict ? `<div class="verdict ${d.verdict.level}"><b>${esc(d.verdict.title)}</b><span>${esc(d.verdict.text)}</span></div>` : '';
   const kind = several ? plural(w.files, 'item') : d ? w.folder ? `Folder with ${plural(w.files, 'file')}` : d.kind : w.folder ? 'Folder' : CATS[w.cat].name;
@@ -202,9 +214,10 @@ function detail(b: Body, d: Detail | null): Page {
 
 let was = '', before = '';
 export function drawPanel() {
-  const ready = S.data && (S.sec === 'storage' || S.sec === 'settings' || S.data.section === S.sec);
+  const ready = S.data && (overOverview() || S.data.section === S.sec);
   let page = S.sel ? detail(S.sel, S.detail) : S.view === 'orbit' && !S.folder && !S.skip.length && PAGES[S.sec] ? ready ? PAGES[S.sec]!() : undefined : null;
   // a page with a list of its own says at the bottom what is chosen
+  if (page && !S.sel && !S.plan) page = [tabs() + page[0], page[1]];
   const several = !S.sel && S.pick.size > 0 && !ticking();
   if (page && several) page = [page[0], foot(chosen())];
   if (page !== undefined) drawBar(several && !page);
@@ -214,7 +227,10 @@ export function drawPanel() {
   if (page) {
     const pin = $('#pin'), key = S.sel ? 'd' + S.sel.id : S.sec + S.drive + (S.plan ? 'plan' : ''), html = page[0], y = pin.scrollTop;
     // the same page again keeps its place, and a film that is playing goes on playing
-    if (html !== before || key !== was) {
+    // with only a tick more or less the page stays as it is, so that its pictures do not blink
+    const bare = (s: string) => s.replace(/ checked/g, '');
+    if (key === was && html !== before && bare(html) === bare(before)) for (const t of pin.querySelectorAll<HTMLInputElement>('[data-tick]')) t.checked = S.pick.has(t.dataset.tick!);
+    else if (html !== before || key !== was) {
       pin.innerHTML = html;
       pin.scrollTop = key === was ? y : 0;
     }
@@ -239,7 +255,7 @@ export function listed(key: string): World | undefined {
 // a picture that Windows cannot make small is shown as it is, and one that cannot be shown at all leaves no hole
 $('#pin').addEventListener('error', e => {
   const t = e.target as HTMLElement;
-  if (t instanceof HTMLImageElement) { const other = t.dataset.else; if (other) { delete t.dataset.else; t.src = other; } else t.closest('.look')?.remove(); }
-  else if (t instanceof HTMLVideoElement) t.closest('.look')!.innerHTML = '<p class="mt" style="margin:18px">This film can’t be played here. Open plays it in your usual app.</p>';
+  if (t instanceof HTMLImageElement) { const other = t.dataset.else; if (other) { delete t.dataset.else; t.src = other; } else if (t.closest('.shot,.strip')) t.classList.add('none'); else t.closest('.look')?.remove(); }
+  else if (t instanceof HTMLVideoElement && t.closest('.look')) t.closest('.look')!.innerHTML = '<p class="mt" style="margin:18px">This film can’t be played here. Open plays it in your usual app.</p>';
 }, true);
 $('#pin').addEventListener('load', e => { (e.target as HTMLElement).closest?.('.look')?.classList.remove('wait'); }, true);

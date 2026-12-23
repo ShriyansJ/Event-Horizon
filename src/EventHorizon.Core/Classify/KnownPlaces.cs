@@ -9,7 +9,11 @@ public enum PlaceKind { Game, App, StoreApp }
 
 /// <summary>Something installed on this PC, and how to remove it properly.</summary>
 /// <param name="Remove">A command line, a <c>steam:</c> link or a Store package name. Null when only Windows Settings can do it.</param>
-public sealed record Place(string Path, string Name, PlaceKind Kind, string Source, string? Remove, string? Publisher = null);
+public sealed record Place(string Path, string Name, PlaceKind Kind, string Source, string? Remove, string? Publisher = null)
+{
+    /// <summary>When the shop it came from says it was last played.</summary>
+    public DateTime? PlayedUtc { get; init; }
+}
 
 /// <summary>
 /// Where installed software and the user's own folders are. Read from the places Windows, Steam, Epic, GOG and Ubisoft keep their
@@ -86,7 +90,11 @@ public sealed partial class KnownPlaces
         // "Chrome\Application" and "Betternet\7.0.5" say less than the folder they are in
         while (p.Kind == PlaceKind.App && System.IO.Path.GetFileName(p.Path) is { } leaf && (Generic.Contains(leaf) || VersionOnly().IsMatch(leaf)) && System.IO.Path.GetDirectoryName(p.Path) is { Length: > 3 } up && !IsShared(up)) p = p with { Path = up };
         // one folder can be listed several times (every language of Office, say): the shortest name is the plainest. A game's own shop knows best.
-        if (_places.TryGetValue(p.Path, out var old) && (old.Kind == PlaceKind.Game && p.Kind != PlaceKind.Game || old.Kind == p.Kind && old.Name.Length <= p.Name.Length)) return;
+        if (_places.TryGetValue(p.Path, out var old) && (old.Kind == PlaceKind.Game && p.Kind != PlaceKind.Game || old.Kind == p.Kind && old.Name.Length <= p.Name.Length))
+        {
+            if (old.PlayedUtc is null && p.PlayedUtc is not null) _places[p.Path] = old with { PlayedUtc = p.PlayedUtc };
+            return;
+        }
         _places[p.Path] = p;
     }
 
@@ -152,7 +160,7 @@ public sealed partial class KnownPlaces
             {
                 var v = VdfPair().Matches(File.ReadAllText(file)).GroupBy(m => m.Groups[1].Value).ToDictionary(g => g.Key, g => g.First().Groups[2].Value, StringComparer.OrdinalIgnoreCase);
                 if (v.TryGetValue("installdir", out var dir) && v.TryGetValue("name", out var name) && v.TryGetValue("appid", out var id))
-                    Add(new Place(System.IO.Path.Join(apps, "common", dir), name, PlaceKind.Game, "Steam", "steam://uninstall/" + id));
+                    Add(new Place(System.IO.Path.Join(apps, "common", dir), name, PlaceKind.Game, "Steam", "steam://uninstall/" + id) { PlayedUtc = v.TryGetValue("LastPlayed", out var played) && long.TryParse(played, out long at) && at is > 86400 and < 32503680000 ? DateTimeOffset.FromUnixTimeSeconds(at).UtcDateTime : null });
             }
         }
         Add(new Place(home, "Steam", PlaceKind.App, "Windows", System.IO.Path.Join(home, "uninstall.exe")));

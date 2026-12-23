@@ -9,15 +9,19 @@ import { galaxies, placeOf, pointed } from './space/galaxies';
 import { skipIntro } from './space/loop';
 import { drawHint } from './space/overlay';
 import { canGoUp, compareWith, enter, facts, freeUp, go, refreshScreen, reload, select, selectWorld, toCategory, toDrive, toMode, toSection, up, visit } from './app';
-import { type Drop, change, emptyBin, first, keep, move, recycle, remove, restore, review, tell, undo, uninstall } from './actions';
+import { type Drop, across, change, emptyBin, first, keep, move, recycle, remove, restore, review, tell, undo, uninstall } from './actions';
 import { chosen, refusal, split, ticking, toggle } from './pick';
 import { closeMenu, menuKey, menuOpen, openMenu, runMenu } from './panels/menu';
 import { endTips, lastTip, nextTip, startTips, tipsShown } from './panels/tips';
-import type { World } from './model';
-import { asking, enlarge, settle, toast } from './panels/ask';
+import type { Detail, HistoryPage, World } from './model';
+import { ask, asking, settle, toast } from './panels/ask';
 import { drawPanel, expand, goalOf, listed } from './panels/panel';
 import { drawChrome } from './panels/chrome';
 import { isFolder, lineAt, sortBy, stepLine, stretch } from './panels/explorer';
+import { drawTime, nearest, spareLooks, stopPlaying } from './panels/more';
+import { endBrief } from './panels/brief';
+import { closeView, deleteShot, leaf, shown, tickShot, view, viewAround, viewKey, viewing } from './panels/viewer';
+import { play, toFrame, whenMoved } from './time';
 import { forgetMap, tileAt } from './panels/treemap';
 import { isOut, stopUpdate, updateNow } from './update';
 import { clearSearch, closeHits, focusSearch, openHit, searching, showResults, takeLiterally } from './panels/search';
@@ -29,6 +33,7 @@ let moved = false;
 
 /** What is under the pointer: a planet, a line, a tile, or something in the panel. */
 function under(t: Element): World | undefined {
+  if (S.sec === 'time' && !S.sel) return;
   const b = t.closest<HTMLElement>('.b'), k = t.closest<HTMLElement>('.item,.cell,#pin .row')?.dataset.key;
   if (b) return bodyAt(b.dataset.id)?.w;
   return k ? t.closest('.item') ? lineAt(k) : t.closest('.cell') ? tileAt(k) : listed(k) : undefined;
@@ -76,7 +81,30 @@ const verbs: Record<string, (arg: string, el: HTMLElement) => void> = {
   move: () => { if (S.sel) void move([S.sel.w]); },
   uninstall: () => { if (S.sel && S.detail?.uninstall) void uninstall(S.sel.w, S.detail.uninstall); },
   delete: () => { if (S.sel) void remove([S.sel.w]); },
-  enlarge: a => enlarge(a, S.sel?.w.name ?? ''),
+  viewAround: () => { if (S.sel) void viewAround(S.sel.w); },
+  viewShots: () => { if (S.shots) view(S.shots.items, 0, S.shots.count); },
+  leafThrough: a => { const [g, i] = a.split(',').map(Number), b = S.data?.bundles[g]; if (b) view(b.items, i); },
+  leaf: a => leaf(+a), closeView, tickShot, deleteShot: () => void deleteShot(),
+  revealShot: () => void tell('reveal', shown()), openShot: () => void tell('open', shown()),
+
+  lookAlike: () => { S.look = { done: 0, total: 0 }; void call('lookAlike'); refreshScreen(); },
+  stopLooking: () => void call('stopLooking'),
+  spareLooks: () => tickAll(spareLooks()),
+  allMoves: () => tickAll(S.data?.bundles[0]?.items ?? []),
+  across: () => void across(chosen()),
+  uninstallThis: async (_, el) => {
+    const w = listed(el.dataset.key!), d = w && await call<Detail>('describe', { key: w.key }).catch(() => null);
+    if (w && d?.uninstall) void uninstall(w, d.uninstall); else if (w) toast(`${esc(w.name)} has no uninstaller that can be started from here.`);
+  },
+  forgetCleaned: async () => {
+    if (!await ask({ title: 'Clear the history?', text: 'This only forgets what was written down. No file is touched.', yes: 'Clear it', no: 'Keep it' })) return;
+    S.cleaned = await call<HistoryPage>('forgetCleaned');
+    drawPanel();
+  },
+  play: () => play(), step: a => { play(false); toFrame(S.frame + +a); },
+  briefEnd: endBrief,
+  disc: a => void change({ disc: a }).then(() => drawPanel()),
+  watchBelow: a => void change({ watchBelow: +a }).then(() => drawPanel()),
 
   review,
   goal: a => { if (a === 'ask') { void freeUp(0).then(() => $('#goalin')?.focus()); } else void freeUp(goalOf(a)); },
@@ -100,12 +128,7 @@ const verbs: Record<string, (arg: string, el: HTMLElement) => void> = {
   tipsNext: nextTip, tipsBack: lastTip, tipsEnd: endTips,
   tipsAgain: () => { startTips(); toSection('overview'); },
   all: a => { const b = S.data?.bundles.find(b => b.id === a); if (!b) return; const on = b.items.every(w => S.pick.has(w.key)); for (const w of b.items) if (on) S.pick.delete(w.key); else S.pick.set(w.key, w); picked(); },
-  spare: () => {
-    const l = (S.data?.bundles ?? []).flatMap(b => b.items.slice(1)).filter(w => !w.lock && !w.kept), on = l.length > 0 && l.every(w => S.pick.has(w.key));
-    S.pick.clear();
-    if (!on) for (const w of l) S.pick.set(w.key, w);
-    picked();
-  },
+  spare: () => tickAll((S.data?.bundles ?? []).flatMap(b => b.items.slice(1)).filter(w => !w.lock && !w.kept)),
   restore: (_, el) => { const w = listed(el.dataset.key!); if (w) void restore(w); },
   undo: () => void undo(),
   empty: () => void emptyBin(),
@@ -121,6 +144,22 @@ const verbs: Record<string, (arg: string, el: HTMLElement) => void> = {
   yes: () => settle(true), no: () => settle(false),
 };
 function picked() { drawPanel(); drawChrome(); }
+/** Ticks exactly these, or nothing when they were ticked already. */
+function tickAll(l: World[]) {
+  const on = l.length > 0 && l.every(w => S.pick.has(w.key));
+  S.pick.clear();
+  if (!on) for (const w of l) S.pick.set(w.key, w);
+  picked();
+}
+
+/* ---------- the chart of time travel: hold it and slide ---------- */
+
+const pin = $('#pin');
+const slide = (e: PointerEvent, chart: Element) => { const r = chart.getBoundingClientRect(), edge = r.width * 5 / 344; toFrame(nearest((e.clientX - r.left - edge) / (r.width - 2 * edge))); };
+pin.addEventListener('pointerdown', e => { const c = (e.target as Element).closest('.trace'); if (!c || e.button) return; stopPlaying(); pin.setPointerCapture(e.pointerId); slide(e, c); });
+pin.addEventListener('pointermove', e => { const c = pin.hasPointerCapture(e.pointerId) && pin.querySelector('.trace'); if (c) slide(e, c); });
+pin.addEventListener('input', e => { const t = e.target as HTMLInputElement; if (t.dataset.frame !== undefined) { stopPlaying(); toFrame(+t.value); drawTime(); } });
+whenMoved(drawChrome);
 
 document.addEventListener('click', e => {
   const el = (e.target as Element).closest<HTMLElement>('[data-do],.b,[data-galaxy]');
@@ -193,7 +232,7 @@ stage.addEventListener('pointerdown', e => {
   moved = false;
   if (live.intro) skipIntro();
   const t = e.target as Element;
-  if (t.closest('#panel,#top,#ctl,#flat,#ask,#toast,#win,#menu,#tips,#picks,#empty button,#read button') || e.button === 1) return;
+  if (t.closest('#panel,#top,#ctl,#flat,#ask,#toast,#win,#menu,#tips,#brief,#view,#picks,#empty button,#read button') || e.button === 1) return;
   const el = e.button === 0 && S.view === 'orbit' ? t.closest<HTMLElement>('.b') : null, b = el ? bodyAt(el.dataset.id) : undefined;
   live.drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.button === 2 || e.shiftKey, onBody: !!t.closest('.b,.sys'), under: b?.st === 'ok' ? b : null, b: null, gx: 0, gy: 0, mx: 0, my: 0, no: false, near: false, crew: new Map() };
   if (e.ctrlKey && e.button === 0 && S.view === 'orbit' && !t.closest('.b,.sys')) lasso = { x: e.clientX, y: e.clientY };
@@ -289,7 +328,7 @@ addEventListener('pointerup', e => {
 addEventListener('contextmenu', e => {
   e.preventDefault();
   // the right button also moves the view, and letting go of that is not a question
-  if (moved || asking() || live.drag?.b) return;
+  if (moved || asking() || viewing() || live.drag?.b) return;
   const t = e.target as Element, w = t.closest('#menu') ? undefined : under(t);
   if (!w) return closeMenu();
   // the menu key has no pointer, so the menu opens beside what has the focus
@@ -299,7 +338,7 @@ addEventListener('contextmenu', e => {
 });
 addEventListener('dragstart', e => e.preventDefault());
 stage.addEventListener('wheel', e => {
-  if ((e.target as Element).closest('#panel,#flat.ex,#ask,#hits')) return;
+  if ((e.target as Element).closest('#panel,#flat.ex,#ask,#hits,#view')) return;
   e.preventDefault();
   if (live.intro) skipIntro();
   cam.uz = clamp(cam.uz * Math.exp(e.deltaY * .0011), .3, 2.4);
@@ -315,6 +354,7 @@ addEventListener('pointerdown', () => keys(false), true);
 addEventListener('keydown', e => {
   const typing = e.target instanceof Element && e.target.matches('input[type=text]');
   if (menuOpen()) { menuKey(e); return; }
+  if (viewing() && !asking()) { viewKey(e); if (e.key !== 'Tab') return; trap(e, '#view button'); return; }
   if (typing && (e.target as Element).id === 'goalin') { if (e.key === 'Enter') { const n = goalOf((e.target as HTMLInputElement).value); if (n) void freeUp(n); } else if (e.key === 'Escape') (e.target as HTMLElement).blur(); return; }
   if (e.ctrlKey && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'f')) { e.preventDefault(); if (!asking()) focusSearch(); return; }
   if (e.key === 'F5') { e.preventDefault(); void call('scan', { drive: S.drive }); return; }
@@ -342,9 +382,9 @@ addEventListener('keydown', e => {
   else if ('1234'.includes(e.key) && e.key.length === 1) toMode(MODES[+e.key - 1]);
 });
 /** Tab stays inside a question until it is answered. */
-function trap(e: KeyboardEvent) {
+function trap(e: KeyboardEvent, inside = '#ask button') {
   if (e.key !== 'Tab') return;
-  const l = [...document.querySelectorAll<HTMLElement>('#ask button')];
+  const l = [...document.querySelectorAll<HTMLElement>(inside)];
   if (!l.length) return;
   e.preventDefault();
   l[(l.indexOf(document.activeElement as HTMLElement) + (e.shiftKey ? -1 : 1) + l.length) % l.length].focus();

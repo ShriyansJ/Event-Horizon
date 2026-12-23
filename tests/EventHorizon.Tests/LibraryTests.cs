@@ -271,6 +271,25 @@ public class LibraryTests
     }
 
     [Fact]
+    public void Finds_a_folder_by_its_name_even_when_the_name_says_more()
+    {
+        using var s = new Sandbox();
+        using var data = new Sandbox();
+        s.File(@"zqx lake photos\a.txt", 5000);
+        s.File(@"zqx dune over 9 KB\b.txt", 5000);
+        s.File(@"else\zqx dune.jpg", 20000);
+        ScanInto(s, data);
+        using var library = new Library(data.Path, null, null);
+        // there are no pictures of it, but there is a folder with that name
+        var a = library.Search("zqx lake photos", [], 9);
+        Assert.Equal((1, "zqx lake photos", 0), ((int)a.Count, a.Hits[0].Name, a.Chips.Count));
+        // both: the folder with exactly that name comes first
+        a = library.Search("zqx dune over 9 KB", [], 9);
+        Assert.Equal((2, "zqx dune over 9 KB", "zqx dune.jpg", 1), ((int)a.Count, a.Hits[0].Name, a.Hits[1].Name, a.Chips.Count));
+        Assert.Equal(0, library.Search("zqx nothing photos", [], 9).Count);
+    }
+
+    [Fact]
     public async Task Knows_what_grew_since_the_scan_before()
     {
         using var s = new Sandbox();
@@ -289,11 +308,13 @@ public class LibraryTests
         await library.Scan(Root(s));
         var v = library.Open(Root(s), "grew");
         // the sandbox is in the Temp folder, which is one thing: 90 MB came and 40 MB went
-        Assert.Equal((KnownPlaces.Read().Temp, 50L << 20), (v.Rows[0].Key, v.Rows[0].By));
+        // other programs use it at the same time, so it is not exact
+        Assert.Equal(KnownPlaces.Read().Temp, v.Rows[0].Key);
+        Assert.InRange(v.Rows[0].By ?? 0, 40L << 20, 60L << 20);
         Assert.Equal(v.Rows[0].Key, v.Worlds[0].Key);
         Assert.Empty(v.Difference!.Shrank);
         Assert.Single(v.Difference.Others);
-        Assert.InRange(v.Difference.Net, 49L << 20, 52L << 20);
+        Assert.InRange(v.Difference.Net, 40L << 20, 60L << 20);
         Assert.Equal(v.Difference.Net, library.Facts(Root(s)).Grew);
     }
 

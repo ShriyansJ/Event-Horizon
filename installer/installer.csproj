@@ -1,5 +1,6 @@
 <!--
   dotnet build installer
+  Signs what it makes when EVENT_HORIZON_SIGN says how. See docs\SIGNING.md.
   Makes dist\app, which runs on any 64-bit Windows 10 or 11 PC without installing anything else, and dist\Event Horizon Setup.exe.
 -->
 <Project>
@@ -16,7 +17,15 @@
     <RemoveDir Directories="$(Dist)\app" />
     <Exec Command="dotnet publish ..\src\EventHorizon -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -p:DebugType=none -o &quot;$(Dist)\app&quot; --nologo -v q" WorkingDirectory="$(MSBuildThisFileDirectory)" />
     <Copy SourceFiles="..\src\EventHorizon\ui\dist\fonts-license.txt" DestinationFolder="$(Dist)\app" />
-    <Exec Command="&quot;$(NuGetPackageRoot)tools.innosetup\7.1.1\tools\ISCC.exe&quot; /Q &quot;/DVersion=$(Version)&quot; &quot;/O$(Dist)&quot; EventHorizon.iss" WorkingDirectory="$(MSBuildThisFileDirectory)" />
+    <!-- the same command signs the program here, and the installer and its uninstaller below. $f is the file, $q a quotation mark -->
+    <ItemGroup Condition="'$(EVENT_HORIZON_SIGN)' != ''">
+      <ToSign Include="$(Dist)\app\EventHorizon.exe;$(Dist)\app\EventHorizon.dll;$(Dist)\app\EventHorizon.Core.dll" />
+    </ItemGroup>
+    <Exec Command="$(EVENT_HORIZON_SIGN.Replace('$q', '&quot;').Replace('$f', '&quot;%(ToSign.FullPath)&quot;'))" Condition="'$(EVENT_HORIZON_SIGN)' != ''" />
+    <PropertyGroup Condition="'$(EVENT_HORIZON_SIGN)' != ''">
+      <Signing>/DSigned &quot;/Sevent=$(EVENT_HORIZON_SIGN)&quot;</Signing>
+    </PropertyGroup>
+    <Exec Command="&quot;$(NuGetPackageRoot)tools.innosetup\7.1.1\tools\ISCC.exe&quot; /Q &quot;/DVersion=$(Version)&quot; $(Signing) &quot;/O$(Dist)&quot; EventHorizon.iss" WorkingDirectory="$(MSBuildThisFileDirectory)" />
     <Message Importance="high" Text="$(Dist)\Event Horizon Setup.exe" />
   </Target>
 </Project>

@@ -29,7 +29,29 @@ public sealed record View(string Drive, string Section, string Key, IReadOnlyLis
     /// <summary>False until the drives have been searched for duplicates once.</summary>
     public bool Compared { get; init; }
     public Difference? Difference { get; init; }
+    /// <summary>The drive that things could move to, and how much room it has.</summary>
+    public string? To { get; init; }
+    public long Room { get; init; }
+    /// <summary>When the photos were last looked at for ones that are alike.</summary>
+    public DateTime? LookedUtc { get; init; }
 }
+
+/// <summary>The state of a drive in a few words.</summary>
+/// <param name="With">The scan it is compared with, or null when there is no earlier one.</param>
+/// <param name="Net">How much more there is since then, or less.</param>
+/// <param name="Grew">What gained the most, at most three.</param>
+/// <param name="Safe">What could go without a second thought.</param>
+/// <param name="Movable">What could live on <paramref name="To"/> instead.</param>
+/// <param name="FullIn">Days until it is full, if it goes on like this. Null when that cannot be said.</param>
+public sealed record Brief(string Drive, DateTime? With, long Net, IReadOnlyList<World> Grew, long Safe, long Movable, string? To, int? FullIn);
+
+/// <summary>A drive at every moment that is remembered, the oldest first and now at the end.</summary>
+public sealed record Past(string Drive, IReadOnlyList<DateTime> Times, IReadOnlyList<long> Used, IReadOnlyList<PastWorld> Worlds);
+/// <param name="Bytes">How large it was at each of those moments. 0 when it was not there, or too small to be remembered.</param>
+public sealed record PastWorld(World World, IReadOnlyList<long> Bytes);
+
+/// <param name="Count">How many there are. Of very many only the first few hundred are listed.</param>
+public sealed record Shots(int Count, IReadOnlyList<World> Items);
 
 /// <summary>What changed since an earlier scan. What grew is in <see cref="View.Rows"/>.</summary>
 /// <param name="With">The scan it was compared with.</param>

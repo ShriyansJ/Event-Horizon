@@ -30,7 +30,7 @@
   const sum = l => l.reduce((n, w) => n + w.bytes, 0), sized = l => [...l].sort((a, b) => b.bytes - a.bytes);
   const pack = (id, title, text, items) => ({ id, title, text, act: 'recycle', bytes: sum(items), count: items.length, items });
 
-  const settings = { motion: true, dim: false, explorerUnits: true, showHidden: true, findDuplicates: true, startWithWindows: false, updates: true, skip: [], keep: [] };
+  const settings = { motion: true, dim: false, explorerUnits: true, showHidden: true, findDuplicates: true, startWithWindows: false, updates: true, disc: 'amber', sounds: false, brief: false, watch: false, watchBelow: 10, skip: [], keep: [] };
   const used = () => sum(files) + rest.bytes + sum(bin) + 6 * GB, total = 476.3 * GB;
   const drive = () => { const by = Array(7).fill(0); for (const f of [...files, rest]) by[f.cat] += f.bytes; return { root: ROOT, label: 'Example', total, free: total - used(), system: true, removable: false, scannedUtc: ago(.06), partial: false, denied: 4, read: used() - 2 * GB, files: 412806, folders: 63110, byCategory: by }; };
   const view = (section, more) => ({ drive: ROOT, section, key: section, worlds: [], bytes: 0, count: 0, bin: [], rows: [], bundles: [], crumbs: [], links: [], compared: true, ...more });
@@ -48,8 +48,17 @@
     dup: () => view('dup'),
   };
 
+  // seven months of scans: each thing arrives at some point, and grows until now
+  const past = () => {
+    const n = 26, at = i => i / (n - 1), begun = { Starfall: .5, 'Raw clips': .05, 'Holiday films': .18, 'Photos 2026': .12, 'Screen recordings': .34, 'Deep Harbour': -.4, 'Photo Studio': .28 };
+    const worlds = [...files.map(f => ({ world: f, bytes: Array.from({ length: n }, (_, i) => { const from = begun[f.name] ?? -1, k = from < -.9 ? .9 + .1 * at(i) : Math.max(0, Math.min(1, (at(i) - from) / .42)); return Math.round(f.bytes * (i === n - 1 ? 1 : k)); }) })),
+      { world: { ...thing('Old backup', ME + 'Documents\\', ZIP, 0, 60), key: 'gone:' + ME + 'Documents\\Old backup', folder: true, note: 'No longer there' }, bytes: Array.from({ length: n }, (_, i) => at(i) < .72 ? 33 * GB : 0) }].sort((a, b) => Math.max(...b.bytes) - Math.max(...a.bytes));
+    return { drive: ROOT, times: Array.from({ length: n }, (_, i) => ago((1 - at(i)) * 5000)), used: Array.from({ length: n }, (_, i) => worlds.reduce((s, w) => s + w.bytes[i], rest.bytes)), worlds };
+  };
+
   const ANSWERS = {
-    start: () => ({ settings, drives: [drive()], drive: ROOT, version: '1.1.0', tips: false }), drives: () => [drive()],
+    past, brief: () => ({ drive: ROOT, with: ago(720), net: 21.7 * GB, grew: grew().rows.slice(0, 3), safe: sum(safe()), movable: 0 }), shots: () => ({ count: 0, items: [] }), cleaned: () => ({ freed: 0, thisMonth: 0, best: 0, times: 0, months: [], entries: [] }),
+    start: () => ({ settings, drives: [drive()], drive: ROOT, version: '1.2.0', tips: false }), drives: () => [drive()],
     view: a => a.folder ? view('overview', { key: 'folder:' + a.folder, crumbs: [{ name: 'C:', path: ROOT }, { name: a.folder.split('\\').pop(), path: a.folder }] }) : (SECTIONS[a.section] ?? SECTIONS.overview)(a),
     facts: () => ({ drive: ROOT, large: 3, apps: 22.1 * GB, copies: 2.9 * GB, temporary: 12.4 * GB, bin: sum(bin), binCount: bin.length, binLimit: 60 * GB, well: sum([...safe(), ...likely(), ...yours()]), grew: 21.7 * GB, compared: true }),
     plan: a => {

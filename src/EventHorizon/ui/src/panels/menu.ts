@@ -1,5 +1,5 @@
 import { call } from '../bridge';
-import type { Detail, World } from '../model';
+import type { Detail, Shots, World } from '../model';
 import { S } from '../state';
 import { esc, plural, say } from '../format';
 import { icon } from '../icons';
@@ -9,6 +9,7 @@ import { chosen, refusal, toggle, total } from '../pick';
 import { enter, refreshScreen, select, toSection, visit } from '../app';
 import { emptyBin, keep, move, remove, restore, review, tell, uninstall } from '../actions';
 import { toast } from './ask';
+import { pictured, view, viewAround } from './viewer';
 
 /* The menu under the right mouse button: everything that can be done with one thing, or with everything that is chosen. */
 
@@ -44,6 +45,8 @@ function forOne(w: World, d: Detail | null): Item[] {
   else {
     // Windows keeps files such as the page file to itself, so there is nothing to open
     if (w.folder) l.push({ icon: 'enter', label: 'Look inside', run: () => lookInside(w) }); else if (w.lock !== 'windows') l.push({ icon: 'open', label: 'Open', run: () => void tell('open', w) });
+    if (pictured(w)) l.push({ icon: 'image', label: 'Look at it here', run: () => void viewAround(w) });
+    else if (w.folder && w.lock !== 'windows' && (w.cat === 1 || w.cat === 3)) l.push({ icon: 'image', label: 'Look through the photos', run: () => void call<Shots>('shots', { path: w.key }).then(s => s.count ? view(s.items, 0, s.count) : toast('There are no photos or videos in there.')) });
     l.push({ icon: 'folder', label: 'Show in File Explorer', run: () => void tell('reveal', w) });
     if (S.view !== 'explorer') l.push({ icon: 'overview', label: 'Go to the folder it is in', run: () => { if (S.view !== 'orbit') S.view = 'orbit'; visit(w.in); } });
     l.push({ icon: 'info', label: 'Properties', run: () => void tell('properties', w) });

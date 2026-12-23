@@ -1,8 +1,9 @@
 import { call } from './bridge';
-import type { Answers, Body, Detail, DriveCard, Facts, View, World } from './model';
+import type { Answers, Body, Brief, Detail, DriveCard, Facts, HistoryPage, Shots, View, World } from './model';
 import { S, card } from './state';
 import type { Plan } from './model';
 import { ticking } from './pick';
+import { frameWorlds, timeView } from './time';
 import { type How, addGuest, bodyFor, bodyOf, dropGuest, show, sky } from './space/bodies';
 import { $, V, cam, live } from './space/stage';
 import { makeGalaxies } from './space/galaxies';
@@ -12,6 +13,7 @@ import { drawPanel } from './panels/panel';
 import { drawExplorer, leaveExplorer } from './panels/explorer';
 import { drawTreemap, forgetMap, leaveTreemap } from './panels/treemap';
 import { toast } from './panels/ask';
+import { esc } from './format';
 
 /* Going from one place to another, and keeping what is on the screen true. */
 
@@ -21,8 +23,11 @@ type Change = Partial<Pick<typeof S, 'drive' | 'sec' | 'view' | 'cat' | 'folder'
 const trail: { folder: string | null; skip: number[]; through: Body }[] = [];
 
 let asked = 0, here = '';
-/** Which set of planets belongs to the place we are. My Storage and Settings are panels over the overview. */
-const scene = () => S.sec === 'search' ? ['search', S.query, ...S.literal].join('|') : [S.drive, S.sec === 'storage' || S.sec === 'settings' ? 'overview' : S.sec, S.cat, S.folder, S.skip.join(), S.sec === 'grew' ? S.since : '', most()].join('|');
+/** My Storage, Settings and the history are panels over the overview. */
+export const overOverview = () => S.sec === 'storage' || S.sec === 'settings' || S.sec === 'history';
+const asSection = () => overOverview() ? 'overview' : S.sec;
+/** Which set of planets belongs to the place we are. */
+const scene = () => S.sec === 'search' ? ['search', S.query, ...S.literal].join('|') : [S.drive, asSection(), S.cat, S.folder, S.skip.join(), S.sec === 'grew' ? S.since : '', most()].join('|');
 /** Where the person is. A choice belongs to a place, and is let go on the way out, so nothing is ever chosen out of sight. */
 const place = () => [S.drive, S.sec, S.view, S.cat, S.folder, S.skip.join(), S.query].join('|');
 /** How many planets there is room for: fewer when a panel takes part of a small window. */
@@ -39,6 +44,7 @@ export function refreshScreen() {
 export async function go(change: Change, how?: How) {
   skipIntro();
   const had = S.sel, sec = S.sec, was = place();
+  if (change.sec === 'history' && sec !== 'history') void call<HistoryPage>('cleaned').then(h => { S.cleaned = h; drawPanel(); }).catch((e: Error) => toast(e.message));
   Object.assign(S, change);
   S.hover = null;
   if (S.sel !== had) S.detail = null;
@@ -61,14 +67,14 @@ export async function go(change: Change, how?: How) {
 async function load(how: How) {
   const my = ++asked, want = scene();
   let v: View;
-  try { v = S.sec === 'search' ? await searchView() : await call<View>('view', { drive: S.drive, section: S.sec === 'storage' || S.sec === 'settings' ? 'overview' : S.sec, cat: S.cat, folder: S.folder, skip: S.skip.at(-1) ?? 0, most: most(), since: S.sec === 'grew' ? S.since : '' }); if (S.sec === 'well' && S.plan) S.plan.data = await planFor(S.plan.goal, S.plan.from); }
+  try { v = S.sec === 'search' ? await searchView() : S.sec === 'time' ? await timeView(most()) : await call<View>('view', { drive: S.drive, section: asSection(), cat: S.cat, folder: S.folder, skip: S.skip.at(-1) ?? 0, most: most(), since: S.sec === 'grew' ? S.since : '' }); if (S.sec === 'well' && S.plan) S.plan.data = await planFor(S.plan.goal, S.plan.from); }
   catch (e) { toast((e as Error).message); return; }
   if (my !== asked || S.view !== 'orbit') return;
   const last = S.data;
   S.data = v;
   here = want;
   if (S.guest && !v.worlds.some(w => w.key === S.guest!.key)) v.worlds.push(S.guest);
-  show(v.worlds, v.bin, v.key, how);
+  show(v.worlds, v.bin, v.key, how, S.sec === 'time' ? frameWorlds.top : 0);
   // the same place drawn again: what was chosen stays chosen, unless it is gone
   if (S.sel && !sky.shown.includes(S.sel)) { S.sel = null; S.detail = null; }
   if (last?.key === v.key) for (const k of S.pick.keys()) if (!everything(v).some(w => w.key === k)) S.pick.delete(k);
@@ -128,11 +134,18 @@ export async function reload(how: How = { k: 'live' }) {
   refreshScreen();
   if (S.view === 'explorer') void drawExplorer(true);
   if (S.sel && !S.sel.w.group) void describe(S.sel);
+  if (S.sec === 'history') { S.cleaned = await call<HistoryPage>('cleaned'); drawPanel(); }
   await facts();
 }
 export async function facts() {
   const drive = S.drive, f = await call<Facts>('facts', { drive });
-  if (drive === S.drive) { S.facts = f; drawChrome(); }
+  if (drive !== S.drive) return;
+  S.facts = f;
+  drawChrome();
+  const b = await call<Brief>('brief', { drive });
+  if (drive !== S.drive) return;
+  S.brief = b;
+  if (S.sec === 'storage') drawPanel();
 }
 
 /* ---------- one planet ---------- */
@@ -143,10 +156,17 @@ async function describe(b: Body) {
     if (S.sel !== b) return;
     S.detail = d;
     drawPanel();
+    if (!d.world.folder || d.missing || d.world.lock === 'windows' || S.shots?.key === b.w.key) return;
+    const l = await call<Shots>('shots', { path: b.w.key });
+    if (S.sel !== b) return;
+    S.shots = { ...l, key: b.w.key };
+    if (l.count) drawPanel();
   } catch (e) { if (S.sel === b) { S.detail = null; toast((e as Error).message); } }
 }
 
 export function select(b: Body) {
+  // the past is for looking at: a click goes to the thing itself, as it is now
+  if (S.sec === 'time') { if (b.w.group) return; if (b.w.key.startsWith('gone:')) { toast(`${esc(b.w.name)} is no longer there.`); return; } return void reveal(b.w); }
   if (b.w.group) return openGroup(b);
   if (b.st === 'bin') return void go({ sec: 'bin', view: 'orbit', sel: null, cat: null, folder: null, skip: [] });
   if (!ticking()) S.pick.clear();
@@ -175,7 +195,7 @@ function letGuestGo() {
 /** Straight to a file, wherever it is, from the overview of its drive. */
 export async function reveal(w: World) {
   const drive = w.key.slice(0, 3).toUpperCase();
-  if (drive !== S.drive) { S.drive = drive; S.facts = null; makeGalaxies(); void facts(); }
+  if (drive !== S.drive) { S.drive = drive; S.facts = null; S.brief = null; makeGalaxies(); void facts(); }
   trail.length = 0;
   await go({ sec: 'overview', view: S.view === 'explorer' ? 'orbit' : S.view, cat: null, folder: null, skip: [], sel: null });
   await selectWorld(w);
@@ -218,6 +238,7 @@ export function toDrive(root: string) {
   const dir = S.drives.findIndex(d => d.root === root) > S.drives.findIndex(d => d.root === S.drive) ? 1 : -1;
   S.pick.clear();
   S.facts = null;
+  S.brief = null;
   trail.length = 0;
   S.drive = root;
   void call('set', { drive: root });

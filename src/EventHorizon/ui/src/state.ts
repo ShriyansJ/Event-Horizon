@@ -1,4 +1,4 @@
-import type { Answers, Body, Crumb, Detail, DriveCard, Facts, Mode, Plan, Section, Settings, View, World } from './model';
+import type { Answers, Body, Brief, Crumb, Detail, DriveCard, Facts, HistoryPage, Mode, Past, Plan, Section, Settings, Shots, View, World } from './model';
 
 /** Where the person is, and what they are looking at. */
 export const S = {
@@ -31,7 +31,17 @@ export const S = {
   found: null as Answers | null,
   scan: null as { drive: string; files: number; folders: number; bytes: number; at: string; first: boolean } | null,
   compare: null as { done: number; total: number } | null,
-  settings: { motion: true, dim: false, explorerUnits: true, showHidden: true, findDuplicates: true, startWithWindows: false, updates: true, skip: [], keep: [] } as Settings,
+  /** Set while photos are being looked at for ones that are alike. */
+  look: null as { done: number; total: number } | null,
+  /** The drive in a few words, for the summary. */
+  brief: null as Brief | null,
+  /** The drive at earlier moments, and which of them is on the screen. */
+  past: null as Past | null, frame: 0,
+  /** What has been cleaned up so far. */
+  cleaned: null as HistoryPage | null,
+  /** The photos and films in the folder that is selected. */
+  shots: null as Shots & { key: string } | null,
+  settings: { motion: true, dim: false, explorerUnits: true, showHidden: true, findDuplicates: true, startWithWindows: false, updates: true, disc: 'amber', sounds: false, brief: true, watch: false, watchBelow: 10, skip: [], keep: [] } as Settings,
   version: '',
   /** A version newer than this one. */
   newest: '',

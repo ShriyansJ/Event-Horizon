@@ -1,5 +1,7 @@
 import { mix, step } from '../math';
 import { S, calm, reduced } from '../state';
+import { ticking } from '../pick';
+import { toneTick } from './tone';
 import { $, V, cam, live, measurePanel, moveCamera } from './stage';
 import { bake, built, gpu, sizeTo } from './gpu';
 import { arrive, sky } from './bodies';
@@ -23,7 +25,7 @@ function frame(now: number) {
   const dt = Math.min(.05, raw / 1000), { flare } = live, held = live.drag?.b ?? null;
   V.frame++;
   // looking at something holds everything still; pointing at it nearly does
-  V.rate += ((S.sel || held || live.menu ? 0 : S.hover || S.pick.size && S.sec !== 'well' && S.sec !== 'dup' ? .08 : 1) - V.rate) * Math.min(1, dt * 6);
+  V.rate += ((S.sel || held || live.menu ? 0 : S.hover || S.pick.size && !ticking() ? .08 : 1) - V.rate) * Math.min(1, dt * 6);
   if (!calm()) { V.time += dt * .9; V.orbit += dt * V.rate; }
   live.boost += (1 - live.boost) * Math.min(1, dt * 1.1);
   const pull = held && live.drag && !live.drag.no ? live.drag.near ? 1.5 : .45 : live.tip === 2 ? .8 : 0;
@@ -33,6 +35,7 @@ function frame(now: number) {
   for (const q of live.bursts) q.t += dt;
   if (live.bursts.length) live.bursts = live.bursts.filter(q => q.t < 2.4);
   opening(dt);
+  toneTick(dt);
   moveCamera(dt, goal());
   moveBodies(dt);
   for (const f of ticks) f(dt);

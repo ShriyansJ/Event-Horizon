@@ -10,7 +10,7 @@
 <body>
 <main id="app" class="intro">
   <div id="side">
-    <div id="brand"><svg viewBox="0 0 20 20" aria-hidden="true"><g transform="rotate(-14 10 10)"><circle cx="10" cy="9.7" r="4.9" fill="none" stroke="#f2b06c" stroke-width="1.25"/><path d="M.6 10.6Q10 9.1 19.4 10.6Q10 13.2 .6 10.6Z" fill="#ffd6a3" stroke="#000" stroke-width=".9" paint-order="stroke"/></g></svg><span>Event Horizon</span></div>
+    <div id="brand"><svg viewBox="0 0 20 20" aria-hidden="true"><g transform="rotate(-14 10 10)"><circle cx="10" cy="9.7" r="4.9" fill="none" style="stroke:var(--amber)" stroke-width="1.25"/><path d="M.6 10.6Q10 9.1 19.4 10.6Q10 13.2 .6 10.6Z" style="fill:color-mix(in srgb, var(--amber) 55%, #fff)" stroke="#000" stroke-width=".9" paint-order="stroke"/></g></svg><span>Event Horizon</span></div>
     <nav id="nav" aria-label="Sections"><i id="mark"></i></nav>
   </div>
   <div id="stage">
@@ -47,9 +47,11 @@
     </div>
     <div id="lasso" hidden></div>
     <div id="tips" role="note"></div>
+    <div id="brief" role="note"></div>
     <div id="picks" role="toolbar" aria-label="What is selected"></div>
     <div id="menu" role="menu" tabindex="-1" hidden></div>
     <div id="toast" role="status"></div>
+    <div id="view" role="dialog" aria-modal="true" aria-label="Photos and films" hidden></div>
     <div id="ask" hidden></div>
   </div>
 </main>

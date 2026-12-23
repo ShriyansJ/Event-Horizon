@@ -1,6 +1,6 @@
 ; Installs for the person who runs it, so it never asks for an administrator. Nothing is set to start with Windows.
 #ifndef Version
-  #define Version "1.1.1"
+  #define Version "1.2.0"
 #endif
 
 [Setup]
@@ -29,6 +29,10 @@ WizardSmallImageBackColor=#000000
 WizardSmallImageFile=icon.png
 Compression=lzma2/max
 SolidCompression=yes
+#ifdef Signed
+SignTool=event
+SignedUninstaller=yes
+#endif
 
 [Tasks]
 Name: desktop; Description: "Put a shortcut on the desktop"; Flags: unchecked

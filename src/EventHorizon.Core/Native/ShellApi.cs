@@ -106,6 +106,19 @@ public static partial class ShellApi
     [return: MarshalAs(UnmanagedType.Bool)]
     private static unsafe partial bool GetVolumeInformation(string root, char* label, uint labelSize, out uint serial, out uint longest, out uint flags, char* system, uint systemSize);
 
+    [LibraryImport("kernel32.dll", EntryPoint = "QueryDosDeviceW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static unsafe partial uint QueryDosDevice(string name, char* target, uint size);
+
+    /// <summary>
+    /// Whether a drive letter is only another name for a folder, as "subst" makes. Its files are already on the drive that folder is
+    /// on, and seeing them twice would make a file look like a copy of itself.
+    /// </summary>
+    public static unsafe bool IsOnlyAName(string root)
+    {
+        char* target = stackalloc char[1024];
+        return QueryDosDevice(root[..2], target, 1024) > 0 && new string(target).StartsWith(@"\??\", StringComparison.Ordinal);
+    }
+
     /// <summary>The number a disk was given when it was formatted. It tells two memory sticks apart that take the same letter.</summary>
     public static unsafe uint SerialOf(string root) => GetVolumeInformation(root, null, 0, out uint serial, out _, out _, null, 0) ? serial : 0;
 

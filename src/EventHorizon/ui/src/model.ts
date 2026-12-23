@@ -8,16 +8,30 @@ export interface World {
   /** In What Grew: how many bytes it has gained, or lost when below zero. */
   by?: number;
   audio: boolean; online: boolean; hidden: boolean; note?: string;
+  /** When a program was last opened, as far as Windows knows. */
+  usedUtc?: string;
 }
 export interface DriveCard {
   root: string; label: string; total: number; free: number; system: boolean; removable: boolean; scannedUtc?: string; partial: boolean;
   denied: number; read: number; files: number; folders: number; byCategory: number[];
 }
 export interface Crumb { name: string; path: string }
-export interface Bundle { id: string; title: string; text: string; act: 'recycle' | 'uninstall' | 'move' | 'windows' | 'copies'; bytes: number; count: number; items: World[] }
+export interface Bundle { id: string; title: string; text: string; act: 'recycle' | 'uninstall' | 'move' | 'windows' | 'copies' | 'similar' | 'moveto'; bytes: number; count: number; items: World[] }
 export interface View {
   drive: string; section: string; key: string; worlds: World[]; bytes: number; count: number; bin: World[]; rows: World[]; bundles: Bundle[]; crumbs: Crumb[]; links: [string, string][]; compared: boolean; difference?: Difference;
+  /** The drive that things could move to, and how much room it has. */
+  to?: string; room?: number;
+  /** When the photos were last looked at. */
+  lookedUtc?: string;
 }
+/** The state of a drive in a few words: how much it gained since then, what could go, and in how many days it is full. */
+export interface Brief { drive: string; with?: string; net: number; grew: World[]; safe: number; movable: number; to?: string; fullIn?: number }
+/** A drive at every moment that is remembered, the oldest first and now at the end. */
+export interface Past { drive: string; times: string[]; used: number[]; worlds: { world: World; bytes: number[] }[] }
+export interface Shots { count: number; items: World[] }
+export interface Cleanup { whenUtc: string; how: 'bin' | 'back' | 'emptied' | 'gone' | 'moved'; drive: string; bytes: number; count: number; names: string[]; to?: string }
+export interface HistoryPage { freed: number; thisMonth: number; best: number; times: number; sinceUtc?: string; months: { month: string; freed: number }[]; entries: Cleanup[] }
+export type Disc = 'amber' | 'blue' | 'white' | 'red';
 export interface Difference { with: string; net: number; others: string[]; shrank: World[] }
 /** A list that would free a certain amount. The first tiers are called safe, likely and yours. */
 export interface Plan { drive: string; goal: number; bin: number; found: number; chosen: string[]; tiers: Bundle[] }
@@ -31,7 +45,7 @@ export interface Detail {
 export interface Listing { path: string; crumbs: Crumb[]; count: number; bytes: number; largest: number; from: number; rows: World[] }
 export interface Answers { chips: { said: string; label: string }[]; count: number; bytes: number; hits: World[] }
 export interface Done { outcome: 'Done' | 'Partly' | 'Refused' | 'Changed' | 'Missing' | 'TooBig' | 'BinFull' | 'InUse' | 'Denied' | 'Failed'; text: string; gone: string[]; bytes: number }
-export interface Settings { motion: boolean; dim: boolean; explorerUnits: boolean; showHidden: boolean; findDuplicates: boolean; startWithWindows: boolean; updates: boolean; skip: string[]; keep: string[] }
+export interface Settings { motion: boolean; dim: boolean; explorerUnits: boolean; showHidden: boolean; findDuplicates: boolean; startWithWindows: boolean; updates: boolean; disc: Disc; sounds: boolean; brief: boolean; watch: boolean; watchBelow: number; skip: string[]; keep: string[] }
 
 /* ---------- kinds of file ---------- */
 
@@ -100,5 +114,5 @@ export interface Body {
   last: { v?: boolean; t?: string; o?: number; d?: number; l?: number; ny?: number; text?: string };
 }
 
-export type Section = 'overview' | 'storage' | 'large' | 'apps' | 'dup' | 'temp' | 'grew' | 'bin' | 'settings' | 'well' | 'search';
+export type Section = 'overview' | 'storage' | 'large' | 'apps' | 'dup' | 'temp' | 'grew' | 'bin' | 'settings' | 'well' | 'search' | 'similar' | 'unused' | 'moveto' | 'time' | 'history';
 export type Mode = 'orbit' | 'galaxy' | 'explorer' | 'treemap';

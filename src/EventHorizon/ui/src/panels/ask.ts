@@ -2,6 +2,7 @@ import type { World } from '../model';
 import { amount, count, esc, escPath, plural } from '../format';
 import { markOf } from '../icons';
 import { $ } from '../space/stage';
+import { pictured, thumb } from './viewer';
 
 /* Questions and short messages. */
 
@@ -28,21 +29,13 @@ export function ask(q: Question): Promise<boolean> {
   a.className = '';
   a.hidden = false;
   a.innerHTML = `<div role="alertdialog" aria-modal="true" aria-labelledby="askh"><h2 id="askh">${esc(q.title)}</h2>
-    ${shown.length ? `<div class="box">${shown.map(w => `<div class="row">${markOf(w)}<div>${esc(w.name)}<small>${escPath(w.in)}${w.key.startsWith('~') ? `, ${plural(w.files, 'item')}` : ''}${w.kept === 'yes' ? '<br>On your keep list' : ''}</small></div>${amount(w.bytes)}</div>`).join('')}${items.length > shown.length ? `<div class="row"><span></span><div class="mt">and ${count(items.length - shown.length)} more</div></div>` : ''}</div>` : ''}
+    ${shown.length ? `<div class="box">${shown.map(w => `<div class="row ${pictured(w) ? 'pic' : ''}">${pictured(w) ? `<img alt="" loading="lazy" src="${thumb(w)}">` : markOf(w)}<div>${esc(w.name)}<small>${escPath(w.in)}${w.key.startsWith('~') ? `, ${plural(w.files, 'item')}` : ''}${w.kept === 'yes' ? '<br>On your keep list' : ''}</small></div>${amount(w.bytes)}</div>`).join('')}${items.length > shown.length ? `<div class="row"><span></span><div class="mt">and ${count(items.length - shown.length)} more</div></div>` : ''}</div>` : ''}
     <p>${esc(q.text)}</p><div class="foot"><button class="btn gh" data-do="no">${esc(q.no ?? 'Cancel')}</button><button class="btn ${q.bad ? 'bad' : ''}" data-do="yes">${esc(q.yes)}</button></div></div>`;
   a.querySelector<HTMLElement>('[data-do=no]')!.focus();
   return new Promise(yes => { answer = yes; });
 }
-/** A picture over the whole window. */
-export function enlarge(src: string, name: string) {
-  settle(false);
-  from = document.activeElement;
-  const a = $('#ask');
-  a.className = 'full';
-  a.hidden = false;
-  a.innerHTML = `<img src="${esc(src)}" alt="${esc(name)}" data-do="no" tabindex="0">`;
-  a.querySelector<HTMLElement>('img')!.focus();
-}
+// without a picture the place is left dark, and the name still says what it is
+$('#ask').addEventListener('error', e => { (e.target as Element).classList.add('none'); }, true);
 export function settle(yes: boolean) {
   const a = answer;
   answer = null;

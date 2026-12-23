@@ -9,6 +9,7 @@ import { drop, taken } from './motion';
 import { plural, say } from '../format';
 import { chosen, ticking, total } from '../pick';
 import { first } from '../actions';
+import { accent } from './tone';
 
 /* What is written over the picture: the names of the orbits, the lines between identical files, the galaxies' names. */
 
@@ -50,7 +51,7 @@ export function drawOverlay(dt: number) {
   });
 
   const links: [number, number, number, number][] = [];
-  if (live.orbits > .02 && S.sec === 'dup' && !S.folder && S.data) for (const [a, b] of S.data.links) {
+  if (live.orbits > .02 && (S.sec === 'dup' || S.sec === 'similar') && !S.folder && S.data) for (const [a, b] of S.data.links) {
     const p = bodyFor(a), q = bodyFor(b);
     if (p?.p && q?.p && p.st === 'ok' && q.st === 'ok' && !p.fall && !q.fall && p.op > .3 && q.op > .3) links.push([p.p.x, p.p.y, q.p.x, q.p.y]);
   }
@@ -75,7 +76,7 @@ export function drawOverlay(dt: number) {
   ink.clearRect(0, 0, W, H);
   if (text) {
     ink.font = '13px Geist, "Segoe UI", sans-serif';
-    ink.fillStyle = live.tip === 1 ? '#f2b06c' : '#a3a3a8';
+    ink.fillStyle = live.tip === 1 ? accent() : '#a3a3a8';
     ink.textAlign = 'left';
     RINGS.forEach(({ r, name }, i) => { if (shownAs[i] > .02) along(r, angle(spot[i], i), name, live.orbits * shownAs[i]); });
   }
@@ -103,7 +104,7 @@ export function drawHint() {
   }
   const [x, y, s] = hole(), { near, no, crew } = live.drag, n = crew.size ? chosen().length : 1;
   drop.at = [x, y + s * 1.5 + 12];
-  const why = b.w.lock === 'windows' ? 'Windows needs this' : b.w.lock === 'program' ? 'It has its own uninstaller' : b.w.group ? 'Open it and choose from inside' : 'Windows expects to find it here';
+  const why = S.sec === 'time' ? 'This is how it was' : b.w.lock === 'windows' ? 'Windows needs this' : b.w.lock === 'program' ? 'It has its own uninstaller' : b.w.group ? 'Open it and choose from inside' : 'Windows expects to find it here';
   const t = no ? `Not from here<small>${why}</small>` : near ? n > 1 ? `Let go to delete ${plural(n, 'item')}<small>${ticking() || chosen().some(w => w.care) || first(chosen()) ? 'You will be asked first' : `${say(total(chosen()))}, to the Recycle Bin`}</small>` : b.w.care ? `Let go, and you will be asked first<small>${b.w.kept ? 'You wanted to keep this' : 'A program uses this'}</small>` : 'Let go to delete<small>It waits in the Recycle Bin</small>' : TIP;
   e.style.transform = `translate(${x.toFixed(1)}px,${drop.at[1].toFixed(1)}px) translate(-50%,0)`;
   e.classList.toggle('near', near && !no);

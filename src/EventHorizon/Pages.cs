@@ -18,6 +18,8 @@ static class Pages
 
     static readonly Assembly Here = typeof(Pages).Assembly;
     static readonly ConcurrentDictionary<string, byte[]> Seen = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Making pictures is work for the whole PC, so only a few are made at a time.</summary>
+    static readonly SemaphoreSlim Busy = new(5);
     const string Rules = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'";
 
     public static void Serve(CoreWebView2 core, CoreWebView2Environment environment, Library library)
@@ -44,8 +46,16 @@ static class Pages
                 if (!library.MayShow(path, out bool online)) { a.Response = Answer(404, "text/plain", null); return; }
                 if (name == "thumb")
                 {
-                    var png = Seen.TryGetValue(path, out var had) ? had : await Thumbnails.Of(path, 720, onlyStored: online);
-                    if (png is not null && Seen.Count < 120) Seen[path] = png;
+                    // a list asks for many small ones, a page for one large one
+                    bool small = address.Query.Contains("&s=1", StringComparison.Ordinal);
+                    string kept = small ? path + "|s" : path;
+                    if (!Seen.TryGetValue(kept, out var png))
+                    {
+                        await Busy.WaitAsync();
+                        try { png = await Thumbnails.Of(path, small ? 200 : 720, onlyStored: online); } finally { Busy.Release(); }
+                        if (Seen.Count > 400) Seen.Clear();
+                        if (png is not null) Seen[kept] = png;
+                    }
                     a.Response = png is null ? Answer(404, "text/plain", null) : Answer(200, "image/png", new MemoryStream(png));
                     return;
                 }

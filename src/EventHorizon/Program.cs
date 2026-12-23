@@ -14,8 +14,8 @@ static partial class Program
     [STAThread]
     static int Main(string[] args)
     {
-        if (args is ["--scan" or "--compare", ..]) return ScanHost.Run(args[0]);
-        Open();
+        if (args is ["--scan" or "--compare" or "--similar", ..]) return ScanHost.Run(args[0]);
+        Open(quiet: args.Contains("--quiet"));
         // only now is everything let go of that the installer waits for
         if (Next is not null) Install(Next);
         return 0;
@@ -57,13 +57,16 @@ static partial class Program
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the next start tries again */ }
     }
 
-    static void Open()
+    /// <summary>What the page may ask of the program itself.</summary>
+    public static Desk? Desk { get; private set; }
+
+    static void Open(bool quiet)
     {
         // one window for each person and data folder: opening the app again brings the first one forward
         string name = "EventHorizon." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Home.ToLowerInvariant())))[..12];
         using var only = new Mutex(true, @"Local\" + name, out bool first);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + name + ".show");
-        if (!first) { AllowSetForegroundWindow(-1); show.Set(); return; }
+        if (!first) { if (quiet) return; AllowSetForegroundWindow(-1); show.Set(); return; }
         // tells the installer that the app is open
         using var running = new Mutex(false, "EventHorizon.Running");
 
@@ -72,9 +75,9 @@ static partial class Program
         TaskScheduler.UnobservedTaskException += (_, e) => { Log(e.Exception); e.SetObserved(); };
         ApplicationConfiguration.Initialize();
         _ = Tidy();
-        using var window = new MainWindow();
-        var waiting = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => window.BeginInvoke(window.ComeForward), null, Timeout.Infinite, executeOnlyOnce: false);
-        Application.Run(window);
+        using var desk = Desk = new Desk(quiet);
+        var waiting = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => desk.Do(() => desk.Open()), null, Timeout.Infinite, executeOnlyOnce: false);
+        Application.Run(desk);
         waiting.Unregister(null);
     }
 

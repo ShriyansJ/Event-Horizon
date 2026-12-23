@@ -4,6 +4,7 @@ using System.Text;
 using EventHorizon.Core.Classify;
 using EventHorizon.Core.Duplicates;
 using EventHorizon.Core.Index;
+using EventHorizon.Core.Similar;
 using EventHorizon.Core.Worlds;
 
 namespace EventHorizon.Core.Scan;
@@ -42,6 +43,7 @@ public static class ScanHost
             string order = input.ReadLine() ?? "";
             new Thread(() => { try { while (input.ReadLine() is { } line && line != "cancel") { } } catch (IOException) { } try { cancel.Cancel(); } catch (ObjectDisposedException) { } }) { IsBackground = true }.Start();
             if (kind == "--compare") Compare(System.Text.Json.JsonSerializer.Deserialize<DuplicateOrder>(order, Json.Options)!, Say, cancel.Token);
+            else if (kind == "--similar") Similar(System.Text.Json.JsonSerializer.Deserialize<LookOrder>(order, Json.Options)!, Say, cancel.Token);
             else Scan(System.Text.Json.JsonSerializer.Deserialize<ScanOrder>(order, Json.Options)!, Say, cancel.Token);
             return 0;
         }
@@ -97,5 +99,20 @@ public static class ScanHost
         }, cancel);
         found.Save(o.ResultPath);
         say(new("done"));
+    }
+
+    static void Similar(LookOrder o, Action<ScanLine> say, CancellationToken cancel)
+    {
+        var drives = o.IndexPaths.Select(IndexFile.Load).OfType<DriveIndex>().ToList();
+        long since = 0;
+        var clock = Stopwatch.StartNew();
+        var found = LookFinder.Find(drives, LookSet.Load(o.ResultPath), DuplicateSet.Load(o.CopiesPath), (done, total) =>
+        {
+            long now = clock.ElapsedMilliseconds, was = Interlocked.Read(ref since);
+            if (now - was < 200 || Interlocked.CompareExchange(ref since, now, was) != was) return;
+            say(new("look") { Bytes = done, Total = total });
+        }, cancel);
+        found.Save(o.ResultPath);
+        say(new(found.Checked ? "done" : "cancelled"));
     }
 }
