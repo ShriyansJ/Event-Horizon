@@ -4,7 +4,7 @@
 
 A storage manager for Windows whose whole interface is a black hole. The files, folders and apps on your drives orbit it as planets: the larger the planet, the more space it takes, and the closer it is, the longer it has gone unchanged. Drag one into the hole and it goes to the Recycle Bin.
 
-**[See the website](https://event-horizon.eventhorizonapp.workers.dev)**
+**[See the website](https://event-horizon.shriyans.workers.dev)**
 
 ![Three planets are chosen, dragged into the black hole together, and land in the Recycle Bin. Then the app is asked to free up 50 GB.](docs/clip.webp)
 
@@ -69,7 +69,7 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and [Node.js](
 - `tests` holds the checks. They only ever delete files they made themselves.
 - `docs/example` holds the invented files for the pictures. The app never loads them.
 - `design` keeps the mock-ups the app was built from.
-- `website` builds and publishes [the website](https://event-horizon.eventhorizonapp.workers.dev). Its design is in `design/website`.
+- `website` builds and publishes [the website](https://event-horizon.shriyans.workers.dev). Its design is in `design/website`.
 
 ## Licence
 
