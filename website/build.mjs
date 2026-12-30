@@ -7,19 +7,20 @@ import { brotliCompressSync } from 'node:zlib';
 const here = import.meta.dirname, design = join(here, '../design/website'), out = process.argv[2] ?? join(here, 'public'), page = join(out, 'index.html');
 mkdirSync(out, { recursive: true });
 // what an earlier build left behind, under names that change with what is in them
-for (const f of readdirSync(out)) if (/^(film|geist)\b.*\.(js|woff2)$|^(shots|stills)$/.test(f)) rmSync(join(out, f), { recursive: true, force: true });
+for (const f of readdirSync(out)) if (/^(film|geist)\b.*\.(js|woff2)$|^(shots|stills|files)$/.test(f)) rmSync(join(out, f), { recursive: true, force: true });
 execFileSync(process.execPath, [join(design, 'build.mjs'), page, 'publish'], { stdio: 'inherit' });
 let html = readFileSync(page, 'utf8');
 const once = (s, a, b) => { const n = s.split(a).length - 1; if (n !== 1) throw Error(`expected once, found ${n} times: ${String(a).slice(0, 80)}`); return s.replace(a, () => b); }, swap = (a, b) => { html = once(html, a, b); };
 const mark = data => createHash('sha256').update(data).digest('hex').slice(0, 8);
 
-/* A name with a mark of what is in it, so that a browser may keep the file for good (see _headers) and still gets every new one. */
+/* A name with a mark of what is in it, so that a new page never meets an old file. Browsers still ask each time whether a file is new:
+   while a new version spreads over Cloudflare, a file can be missing for a moment, and a rule in _headers that keeps files for good would keep that 404 for good as well. */
 
 /** A folder of pictures. The mark is in the name of the folder, so a script may put the rest of an address together by itself. */
 function pictures(name, extra = {}) {
   const files = readdirSync(join(design, name)).filter(f => /\.(webp|png|jpg|avif)$/.test(f)).map(f => [f, readFileSync(join(design, name, f))]).concat(Object.entries(extra));
   if (!files.length) throw Error('no pictures in ' + name);
-  const to = `${name}/${mark(Buffer.concat(files.flatMap(([f, d]) => [Buffer.from(f), d])))}`;
+  const to = `files/${name}/${mark(Buffer.concat(files.flatMap(([f, d]) => [Buffer.from(f), d])))}`;
   mkdirSync(join(out, to), { recursive: true });
   for (const [f, d] of files) writeFileSync(join(out, to, f), d);
   return [`website/${name}/`, `/${to}/`, new Set(files.map(f => f[0]))];
@@ -38,14 +39,14 @@ function published(s, what) {
 
 const font = html.match(/url\(data:font\/woff2;base64,([\w+/=]+)\)/);
 if (!font) throw Error('the page has no typeface in it');
-const geist = Buffer.from(font[1], 'base64'), face = `/geist.${mark(geist)}.woff2`;
+const geist = Buffer.from(font[1], 'base64'), face = `/files/geist.${mark(geist)}.woff2`;
 writeFileSync(join(out, face), geist);
 swap(font[0], `url(${face})`);
 
 const from = html.lastIndexOf('<script>'), to = html.lastIndexOf('</script>');
 if (from < 0 || to < from) throw Error('the page has no script in it');
 // getting the graphics card ready takes a while, so the words are on the screen before that begins
-const script = `requestAnimationFrame(()=>setTimeout(()=>{${published(html.slice(from + 8, to).replaceAll('<\\/script', '</script'), 'the script')}}));\n`, film = `/film.${mark(script)}.js`;
+const script = `requestAnimationFrame(()=>setTimeout(()=>{${published(html.slice(from + 8, to).replaceAll('<\\/script', '</script'), 'the script')}}));\n`, film = `/files/film.${mark(script)}.js`;
 writeFileSync(join(out, film), script);
 html = published(html.slice(0, from) + html.slice(to + 9), 'the page');
 
