@@ -3,18 +3,32 @@ import { RINGS } from '@app/model';
 import { faceOf } from '@app/space/faces';
 import { TONES } from '@app/space/tone';
 import { makeGpu } from './gpu.js';
+import { makePlain } from './plain.js';
+import { coarse, fineness, keepUp } from './pace.js';
 import { DISC_X, DISC_Y, LENS, V, aim, cam, drawGalaxies, drawHole, drawLines, drawPlanets, drawShade, drawStreams, glare, hole, project, redraw, setTone, useGpu } from './stage.js';
 import { backup, dateAt, drive, galaxies, named, safe, sizeAt, usedAt } from './data.js';
 import { amount, forget, icon, make, names, place, taken, write } from './labels.js';
+import { startPlay } from './play.js';
+import { startMore } from './more.js';
+import { startGet } from './get.js';
+import { startNav } from './nav.js';
 
 /* The film. Every picture follows from how far the page has been scrolled and from nothing else, so it runs backwards as well as forwards.
    Only the drifting of the gas and of the planets goes on by itself. */
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const site = $('#site'), scroller = $('#scroll'), still = $('#still'), header = $('#site header'), ov = $('#ov'), ink = ov.getContext('2d'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const G = makeGpu($('#gl'));
+let G = makeGpu($('#gl'));
+const pictures = makePlain(still, $('#win'));
 useGpu(G);
+// if the script took so long that the picture of the hole is there already, it stays until the film is ready
+if (+getComputedStyle(still).opacity > .1) site.classList.add('wait');
+site.classList.remove('nojs');
 site.classList.toggle('plain', !G);
+/** Pictures of the film take over. A card that comes back gets a new start: the pictures stay until it is ready. */
+function giveUp() { G = null; useGpu(null); site.classList.remove('wait'); site.classList.add('plain'); wake(); }
+$('#gl').addEventListener('webglcontextlost', e => { e.preventDefault(); giveUp(); });
+$('#gl').addEventListener('webglcontextrestored', () => { for (const g of galaxies) g.shapes = null; G = makeGpu($('#gl')); useGpu(G); V.dpr = 0; measure(); wake(); });
 
 const all = [...drive, ...safe, backup], laptop = named('Old laptop.zip'), home = $('#bodies');
 all.forEach((b, i) => { faceOf(b, all); make(b, home); b.i = i; });
@@ -41,6 +55,8 @@ const KEYS = [
   ['age', 1, { az: .46, el: .54, R: 11.4, x: .655, y: .47 }, { el: .48, R: 10.4, y: .335, low: .05, mid: { el: .46, R: 11.6, y: .32 } }],
   ['drag', 0, { az: .34, el: .33, R: 9.6, x: .65, y: .45 }, { R: 8.2, y: .31, low: .06 }],
   ['drag', 1, { az: .42, el: .30, R: 9.0, x: .65, y: .45 }, { R: 7.8, y: .31, low: .03 }],
+  ['play', 0, { az: .36, el: .40, R: 14.9, x: .655, y: .475 }, { el: .43, R: 15.0, y: .355, low: .03, mid: { el: .39, R: 16.8, y: .345 } }],
+  ['play', 1, { az: .28, el: .42, R: 14.7, x: .655, y: .475 }, { el: .44, R: 15.0, y: .355, low: .03, mid: { el: .40, R: 16.8, y: .345 } }],
   ['free', 0, { az: .22, el: .42, R: 14.8, x: .345, y: .47 }, { el: .36, R: 15.4, y: .28, mid: { el: .34, R: 17, y: .275 } }],
   ['free', 1, { az: .34, el: .37, R: 13.6, x: .345, y: .47 }, { el: .34, R: 14.6, y: .28, mid: { el: .32, R: 16.6, y: .275 } }],
   ['time', 0, { az: .12, el: .41, R: 17, x: .665, y: .335 }, { el: .34, R: 17, y: .255, low: .02, mid: { el: .32, R: 18.6, y: .245 } }],
@@ -75,7 +91,7 @@ const NAMES = ['az', 'el', 'ld', 'lf', 'sx', 'sy'];
 let path = null;
 function plan() {
   const spot = (id, end) => ch[id].top + end * (ch[id].n - 1) * V.H;
-  const keys = KEYS.map(([id, end, k, small]) => [spot(id, end), lens(k, small)]);
+  const keys = KEYS.filter(([id]) => !ch[id].off).map(([id, end, k, small]) => [spot(id, end), lens(k, small)]);
   path = { xs: keys.map(k => k[0]), ys: Object.fromEntries(NAMES.map(n => [n, keys.map(k => k[1][n])])) };
 }
 const onPath = () => Object.fromEntries(NAMES.map(n => [n, curve(path.xs, path.ys[n], y)]));
@@ -111,6 +127,8 @@ function fall(b, q, s) {
   return true;
 }
 
+const play = startPlay({ site, scroller, reduced, few: () => few, fall, wind, flare });
+
 /* ---------- one picture ---------- */
 
 const pic = { front: 99, glow: 1, boost: 1, hot: [0, 2.9, 0, .9], ring: 0, dim: 1, sky: 1, orbits: 0, galaxy: 0, zoom: 1, drawn: [1, 1, 1, 1], lit: [0, 0, 0, 0] };
@@ -120,7 +138,7 @@ const TOP = 61.4, fit = (gb, top = TOP) => 26 + 54 * Math.sqrt(clamp(gb / top, 0
 const set = (n, v, f) => { if (seen[n] !== v) { seen[n] = v; f(v); } };
 
 function compose(dt) {
-  const size = go('size'), age = go('age'), drag = go('drag'), free = go('free'), time = go('time'), type = go('type'), app = go('app'), more = go('more'), end = go('end'), base = clamp(Math.min(V.H / 880, tall ? V.W / 620 : V.W / 1180), .58, 1.7);
+  const size = go('size'), age = go('age'), drag = go('drag'), turn = go('play'), free = go('free'), time = go('time'), type = go('type'), app = go('app'), more = go('more'), end = go('end'), base = clamp(Math.min(V.H / 880, tall ? V.W / 620 : V.W / 1180), .58, 1.7);
 
   /* the camera */
   const q = app.a, shown = type.a > 0 && more.a < 1;
@@ -150,6 +168,8 @@ function compose(dt) {
 
   flare.z = flare.ring = 0; flare.boost = 1;
   const travel = .55 * (size.a + size.t * .6 + age.a + age.t * .4), sway = i => reduced ? 0 : .10 * Math.sin(V.time * .085 + i * 1.7), when = time.a > 0 && type.a < 1 ? 1 - step(.04, .52, time.t) + step(.66, .98, time.t) : 1;
+  // how far the chapter where you may touch things is on screen, and the planets that a phone has room for only there
+  const here = step(.5, .95, turn.a) * (1 - step(.05, .5, turn.l)), guests = step(.3, .8, turn.a) * (1 - step(.1, .5, turn.l));
   const free_ = step(.35, 1, free.a) * (1 - step(.15, .75, time.a));
 
   for (const b of all) {
@@ -170,17 +190,17 @@ function compose(dt) {
     if (own) { const e = step(.30 + b.i % 6 * .05, .85 + b.i % 6 * .03, free.a), x = 1 - Math.pow(1 - e, 2.4); if (e < 1) b.pos = at(mix(24, b.r, x), a + .9 * (1 - x)); }
     else if (time.a > 0 && gb < .02) o = 0;
     else if (time.a > 0) o *= b === backup ? 1 : step(0, .12, gb / b.gb);
-    if (few && !b.few && !own) o = 0;
+    if (few && !own) { if (!b.few) o *= b.turn ? guests : 0; else if (b.turn === false) o *= 1 - guests; }
     // one orbit at a time
     if (inAge > 0 && age.t > .01) o *= mix(1, .28 + .72 * Math.max(...pic.lit.map((l, i) => i === b.ring ? l : 0)), inAge * step(0, .06, age.t));
     // the rest steps back
-    const back = Math.max(step(.35, 1, drag.a) * (1 - step(.2, .8, free.a)) * (b === laptop ? 0 : 1), 0);
+    const back = Math.max(step(.35, 1, drag.a) * (1 - step(.1, .7, turn.a)) * (b === laptop ? 0 : 1), 0);
     if (!own) { o *= 1 - .72 * back - (free_ > 0 ? .86 * free_ * (1 - back) : 0); if (back > .4 || free_ > .3) b.quiet = b !== laptop || free_ > .3; }
     b.o = o; b.op = o; b.shown = o; b.size = 1;
   }
 
   /* one planet is dragged in */
-  hint(null);
+  let cue = null;
   const over = drag.a > 0 && time.a < .9;
   let hand = null;
   if (over) {
@@ -191,17 +211,25 @@ function compose(dt) {
       const p = project(laptop.pos), [hx, hy, hs] = hole(), dx = hx - p.x, dy = hy - p.y, l = Math.hypot(dx, dy) || 1, n = step(hs * 3, hs * .75, l);
       laptop.size = mix(1, .74, n); laptop.pull = [dx / l, -dy / l, n * .85]; laptop.heat = n * .34; laptop.quiet = n > .35;
       flare.ring = Math.max(flare.ring, mix(.45, 1.5, step(.75, .95, u)) * step(.02, .15, u));
-      if (u > .5) hint(step(.55, .8, u), u > .9);
+      if (u > .5) cue = [step(.55, .8, u), u > .9];
     }
     if (s > 0) {
       fall(laptop, drop, s);
-      // it waits as an ember in the closest orbit, until the bin is emptied
+      // it waits as an ember in the closest orbit. On the way to the next chapter it goes back to its own, so that you can throw it in yourself
       const e = step(1.25, 1.6, s);
-      if (s > 1.2) { laptop.fall = null; laptop.pos = at(7.6, front - .52 - .25 * drag.l + sway(3)); laptop.pull = null; laptop.heat = 0; laptop.ember = 1; laptop.size = .72; laptop.op = .8 * e * (1 - step(.3, .8, free.a)); laptop.shown = 0; laptop.quiet = true; }
+      if (s > 1.2) {
+        const h = step(.05, .5, turn.a), o = laptop.o * (1 - step(.3, .8, free.a) * (1 - step(.4, .85, time.a)));
+        laptop.fall = null; laptop.pos = at(mix(7.6, laptop.r, h), mix(front - .52 - .25 * drag.l + sway(3), a0, h)); laptop.pull = null; laptop.heat = 0; laptop.ember = 1 - h; laptop.size = mix(.72, 1, h);
+        laptop.op = mix(.8 * e, 1, h) * o; laptop.shown = o * step(.6, 1, h); laptop.quiet = h < .6 || free_ > .3;
+      }
     }
     hand = { t, u, s, seat: at(laptop.r, a0) };
   }
   pointer(hand);
+
+  /* and in "Your turn" any of them, by the visitor's own hand */
+  cue = play.step(dt, here) ?? cue;
+  hint(...(cue ?? []));
 
   /* six more, one after the other */
   const ticked = safe.filter((_, i) => free.t > .05 + i * .062).length;
@@ -229,21 +257,22 @@ function compose(dt) {
 
   /* onto the screen */
   for (const b of all) {
-    b.p = project(b.pos); b.drawn = !!b.p && !b.p.hid;
+    b.p = project(b.pos); if (b.play && b.p) play.seat(b); b.clear = 1; b.drawn = !!b.p && !b.p.hid;
     if (!b.p) { b.k = 0; continue; }
     b.k = clamp(b.p.s, .7, 1.42) * pic.zoom * b.size * (1 + .10 * b.hot);
     if (b.p.hid) { b.op = 0; b.shown = 0; }
     b.op *= pic.dim; b.shown *= pic.dim;
     // nothing stands behind the words
-    if (words.length && b.shown > 0 && !b.fall) { let k = 1; for (const w of words) k = Math.min(k, step(-6, 30, Math.hypot(Math.max(w[0] - b.p.x, b.p.x - w[2], 0), Math.max(w[1] - b.p.y, b.p.y - w[3], 0)) - b.dia * b.k * .62)); b.op *= mix(.16, 1, k); b.shown *= mix(.04, 1, k); }
+    if (words.length && b.shown > 0 && !b.fall && !b.front) { let k = 1; for (const w of words) k = Math.min(k, step(-6, 30, Math.hypot(Math.max(w[0] - b.p.x, b.p.x - w[2], 0), Math.max(w[1] - b.p.y, b.p.y - w[3], 0)) - b.dia * b.k * .62)); b.clear = k; b.op *= mix(.16, 1, k); b.shown *= mix(.04, 1, k); }
   }
 }
 
 /* ---------- the parts that are ordinary page ---------- */
 
 const drop = $('#drop'), arrow = $('#pointer');
+const LET_GO = drop.innerHTML;
 let said = null;
-function hint(k, near) { said = null; const o = k ? k.toFixed(2) : '0'; set('hint', o, v => { drop.style.opacity = v; }); if (!k) return; const [x, yy, s] = hole(); drop.style.transform = `translate(${x.toFixed(1)}px,${(yy + s * 1.5 + 14).toFixed(1)}px) translateX(-50%)`; set('near', !!near, v => drop.classList.toggle('near', v)); if (k > .1) said = [x - 88, yy + s * 1.5 + 10, x + 88, yy + s * 1.5 + 60]; }
+function hint(k, near, text = LET_GO, low = 0) { said = null; const o = k ? k.toFixed(2) : '0'; set('hint', o, v => { drop.style.opacity = v; }); if (!k) return; set('drop', text, v => { drop.innerHTML = v; }); const [x, yy, s] = hole(), top = Math.max(low, yy + s * 1.5 + 14); drop.style.transform = `translate(${x.toFixed(1)}px,${top.toFixed(1)}px) translateX(-50%)`; set('near', !!near, v => drop.classList.toggle('near', v)); if (k > .1) said = [x - 104, top - 4, x + 104, top + 46]; }
 function pointer(h) {
   const on = h && h.t > .02 && h.s < .35 ? step(.02, .06, h.t) * (1 - step(.05, .35, h.s)) : 0;
   set('hand', on.toFixed(2), v => { arrow.style.opacity = v; });
@@ -340,7 +369,7 @@ function settle(dt) {
   return kept;
 }
 function overlay() {
-  const { W, H, dpr } = V, z = pic.words;
+  const { W, H } = V, dpr = ov.width / W, z = pic.words;
   ink.setTransform(dpr, 0, 0, dpr, 0, 0); ink.clearRect(0, 0, W, H);
   if (pic.orbits < .02) return;
   ink.font = INK; ink.textAlign = 'left';
@@ -375,7 +404,7 @@ function say() {
   for (const q of texts) {
     const c = (y - q.c.top) / V.H, hold = q.c.n - 1, [a, b, d, e] = q.on ? q.on.split(' ').map(v => v.endsWith('e') ? hold + +v.slice(0, -1) : +v) : [-.40, -.06, hold + .03, hold + .33];
     const o = Math.round((q.e.dataset.on === '' && !q.c.i ? 1 : step(a, b, c)) * (1 - step(d, e, c)) * 100) / 100;
-    if (o !== q.o) { q.o = o; q.e.style.opacity = o; q.e.style.visibility = o < .02 ? 'hidden' : ''; }
+    if (o !== q.o) { q.o = o; q.e.style.opacity = o; q.e.style.pointerEvents = o < .02 ? 'none' : ''; }
     if (o > .1 && q.box) { const r = q.e.getBoundingClientRect(), s = site.getBoundingClientRect(), x = r.left - s.left, z = r.top - s.top; for (const b of q.box) words.push([x + b[0] - 12, z + b[1] - 8, x + b[2] + 12, z + b[3] + 8]); }
   }
   // lines that light up as they pass the middle of the screen
@@ -397,58 +426,86 @@ function hug(e, from) {
 function measure() {
   const W = site.clientWidth, H = site.clientHeight;
   if (!W || !H) return;
-  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const sharp = Math.min(devicePixelRatio || 1, 2), dpr = fineness(W, H, sharp);
   tall = W / H < 1.22; few = W < 620;
   site.classList.toggle('tall', tall);
   if (V.W !== W || V.H !== H || V.dpr !== dpr) {
     Object.assign(V, { W, H, dpr });
-    const w = Math.round(W * dpr), h = Math.round(H * dpr);
-    G?.size(w, h); ov.width = w; ov.height = h; redraw();
+    // the names of the orbits stay sharp, however finely the rest is drawn
+    G?.size(Math.round(W * dpr), Math.round(H * dpr)); ov.width = Math.round(W * sharp); ov.height = Math.round(H * sharp); redraw();
   }
-  order.forEach((c, i) => { c.i = i; c.top = c.e.offsetTop; c.n = c.e.offsetHeight / H; });
+  tops();
   for (const q of texts) if (q.e.hasAttribute('data-keep')) { q.box = hugs(q.e); q.e.style.setProperty('--right', Math.max(0, ...q.box.map(b => b[2])).toFixed(0) + 'px'); }
+  play.resize();
+}
+/** Where the chapters begin. */
+function tops() {
+  const { H } = V;
+  // a chapter that is hidden takes no room, right after the one before it
+  order.forEach((c, i) => { const h = c.e.offsetHeight, q = order[i - 1]; c.i = i; c.off = !h; c.top = h || !q ? c.e.offsetTop : q.top + q.n * H; c.n = h ? h / H : 1; if (!h && q && q.off) c.top = q.top; });
   plan();
 }
-let last = 0, begun = 0, awake = true, instant = 3, slow = 0;
+let last = 0, begun = 0, awake = true, instant = 3, next = 0, beat = 0, busy = 0, blank = false, asleep = false, seenAt = -1;
+/** Something happened, so the film goes on. */
+function wake() { busy = performance.now(); if (!asleep) return; asleep = false; next = requestAnimationFrame(t => { last = beat = t - 16; frame(t); }); }
+function sleep() { cancelAnimationFrame(next); asleep = true; }
 function frame(now) {
-  requestAnimationFrame(frame);
-  if (document.hidden || !awake) { last = now; return; }
-  const raw = now - last, dt = Math.min(.05, raw / 1000), to = scroller.scrollTop; last = now;
+  next = requestAnimationFrame(frame);
+  if (document.hidden || !awake) { last = beat = now; if (!awake) sleep(); return; }
+  const tick = now - beat, to = scroller.scrollTop; beat = now;
+  // while only the gas drifts, a very fast screen doesn't need every picture
+  if (y === to && opened > 4 && now - busy > 600 && now - last < 11) return;
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
   y = reduced || Math.abs(to - y) < .4 ? to : y + (to - y) * (1 - Math.exp(-dt * 9));
+  // between the film and its end the page is plain black: there is nothing to draw, and when nobody scrolls there is nothing to do at all
+  const plain = site.classList.contains('plain'), dark = go('more').a >= 1 && go('end').a <= .25;
+  if (y === seenAt && instant <= 0 && seen.ready && now - busy > 700 && (plain && !G || dark && blank)) return sleep();
+  seenAt = y;
+  if (tick > 0 && seen.ready && !dark && G && opened > 2 && keepUp(tick)) { V.slow = coarse(); measure(); }
   say();
   set('still', (1 - step(.10, .85, go('size').a)).toFixed(2), v => still.style.setProperty('--still', v));
   if (G && !G.gas) {
     // the first time, a graphics card may need a few seconds to get ready. A picture of the hole keeps its place until then
-    if (!G.holeReady()) { if (now - begun > 700) site.classList.add('wait'); return; }
-    G.bake();
-    if (site.classList.contains('wait')) opened = 9;
+    if (G.holeReady()) { if (G.broken()) giveUp(); else G.bake(); if (site.classList.contains('wait') || !G) opened = 9; }
+    else if (!plain) { site.classList.toggle('soon', now - begun > 300); if (now - begun > 700) site.classList.add('wait'); return; }
   }
   if (opened < 0) opened = 0; else opened += dt;
   V.frame++;
   if (!reduced) V.time += dt * .9;
   look.x += (look.tx - look.x) * Math.min(1, dt * 3); look.y += (look.ty - look.y) * Math.min(1, dt * 3);
   compose(dt);
-  const ready = !G || G.allReady(), visible = all.filter(b => b.shown > .01 || b.op > .01), z = pic.words;
+  const ready = !G || G.allReady();
+  if (G?.gas && ready && (plain || !seen.ready) && G.broken(true)) giveUp();
+  if (!G || plain && !(G.gas && ready)) { pictures(go, V, tall, seen.disc); if (instant > 0) instant--; if (!G) set('ready', true, () => site.classList.add('ready')); return; }
+  if (plain) { site.classList.remove('plain'); instant = 3; }
+  if (dark && blank && ready) { if (instant > 0) instant--; return; }
+  const visible = all.filter(b => b.shown > .01 || b.op > .01), z = pic.words;
   set('zoom', z.toFixed(4), v => { home.style.transform = systems.style.transform = `scale(${v})`; });
   for (const b of visible) write(b, b.now);
-  const wide = tall ? 26 : 64, ember = laptop.ember && laptop.p && laptop.op > .05 ? [[laptop.p.x - 34, laptop.p.y - 34, laptop.p.x + 34, laptop.p.y + 34]] : [];
-  names(all, dt, z, [...words.map(w => [w[0] - wide, w[1] - wide * .5, w[2] + wide, w[3] + wide * .5]), ...ember, ...(said ? [said] : []), [0, 0, V.W, tall ? 56 : 64], [V.W - 14, 0, V.W, V.H], ...frameOf()], instant > 0, settle(dt));
+  const wide = tall ? 26 : 64, embers = all.filter(b => b.ember > .5 && b.p && b.op > .05).map(({ p }) => [p.x - 34, p.y - 34, p.x + 34, p.y + 34]);
+  names(all, dt, z, [...words.map(w => [w[0] - wide, w[1] - wide * .5, w[2] + wide, w[3] + wide * .5]), ...embers, ...(said ? [said] : []), [0, 0, V.W, tall ? 56 : 64], ...page.keep(), ...frameOf()], instant > 0, settle(dt));
   for (const b of all) place(b, z);
   if (instant > 0) instant--;
   if (ready) set('ready', true, () => site.classList.add('ready'));
-  if (G) {
-    drawHole(pic);
-    if (ready) { drawShade(visible, z); drawLines(pic); drawGalaxies(galaxies, pic); drawStreams(all); drawPlanets(all, 1); }
-  }
+  drawHole(pic);
+  if (ready) { drawShade(visible, z); drawLines(pic); drawGalaxies(galaxies, pic); drawStreams(all); drawPlanets(all, 1); }
+  blank = dark;
   site.classList.remove('wait');
   overlay(); nameGalaxies();
-  if (raw < 250 && raw > 24) { if (++slow > 40) V.slow = true; } else if (slow > 0) slow -= .25;
 }
 
-new ResizeObserver(() => { measure(); instant = 3; }).observe(site);
-new IntersectionObserver(l => { awake = l[0].isIntersecting; }).observe(site);
-document.fonts.ready.then(() => { forget(); for (const b of all) { b.last.text = ''; write(b, b.now ?? b.gb); } for (const k in letters) delete letters[k]; measure(); });
+// the page itself, and the parts of it that grow when something in them is opened
+const sizes = new ResizeObserver(() => { if (V.W !== site.clientWidth || V.H !== site.clientHeight) { measure(); instant = 3; } else tops(); seenAt = -1; wake(); });
+for (const e of [site, ...order.map(c => c.e)]) sizes.observe(e);
+new IntersectionObserver(l => { awake = l[0].isIntersecting; wake(); }).observe(site);
+for (const [e, n] of [[scroller, 'scroll'], ...['pointermove', 'pointerdown', 'click', 'keydown', 'focusin'].map(n => [site, n]), [document, 'visibilitychange']]) e.addEventListener(n, wake, { passive: true });
+document.fonts.ready.then(() => { forget(); for (const b of all) { b.last.text = ''; write(b, b.now ?? b.gb); } for (const k in letters) delete letters[k]; measure(); seenAt = -1; wake(); });
 if (matchMedia('(pointer: fine)').matches && !reduced) site.addEventListener('pointermove', e => { const r = site.getBoundingClientRect(); look.tx = (e.clientX - r.left) / r.width * 2 - 1; look.ty = (e.clientY - r.top) / r.height * 2 - 1; });
-$$('a[href^="#"]').forEach(e => e.addEventListener('click', v => { v.preventDefault(); const q = ch[e.hash.slice(1)]; if (q) scroller.scrollTo({ top: q.i ? q.top + (q.n - 1) * V.H : 0, behavior: reduced ? 'auto' : 'smooth' }); }));
+// needs the picture, so without a graphics card or without scripts the chapter stays hidden
+if (G) $('#play').hidden = false;
 measure();
 requestAnimationFrame(t => { last = begun = t; frame(t); });
+// what the rest of the page may know about the film
+const page = { site, scroller, header, order, ch, V, go, reduced, get y() { return y; }, get tall() { return tall; }, get few() { return few; }, get plain() { return !G; },
+  /** Boxes that names stay out of. */ keep: () => [[V.W - 14, 0, V.W, V.H]], /** Goes straight to where the page now is, without travelling there. */ jump() { y = scroller.scrollTop; instant = 3; wake(); }, wake };
+startMore(page); startGet(page); startNav(page);

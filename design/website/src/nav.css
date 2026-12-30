@@ -1,0 +1,45 @@
+
+/* ---------- finding the way: a small orbit on the right edge, with one planet for each chapter ---------- */
+#nav { --deep: 12px; --step: clamp(24px, 3.1cqh, 30px); position: absolute; z-index: 2; right: calc(var(--nav-bar, 0px) + 11px); top: calc(50% + 14px); width: var(--deep); transform: translateY(-50%); transition: opacity .3s, visibility .3s; }
+#nav.nav-off:not(:focus-within) { opacity: 0; visibility: hidden; }
+#nav > svg { position: absolute; left: 0; top: -7%; width: 130%; height: 114%; overflow: visible; fill: none; stroke: #ffffff3d; stroke-width: 1; pointer-events: none; mask: linear-gradient(#0000, #000 14%, #000 86%, #0000); }
+#nav ol { position: relative; }
+#nav li { height: var(--step); }
+#nav a { --d: 5px; position: relative; display: block; width: 32px; height: 100%; margin-left: -12px; }
+#nav li:nth-child(3n + 2) a { --d: 7px; }
+#nav li:nth-child(4n) a { --d: 6px; }
+#nav a::before, #nav a::after { content: ""; position: absolute; left: calc(12px + var(--x, .5) * var(--deep)); top: 50%; border-radius: 50%; transform: translate(-50%, -50%); }
+#nav a::before { width: var(--d); height: var(--d); background: radial-gradient(circle at 36% 32%, #dcd9d3, #85858a 75%); box-shadow: 0 0 0 2px #000; transition: width .35s var(--ease), height .35s var(--ease); }
+/* the first and the last are the hole itself */
+#nav li:is(:first-child, :last-child) a::before { --d: 8px; background: #000; border: 1.5px solid #a9a8aa; }
+#nav a:hover::before { width: calc(var(--d) + 3px); height: calc(var(--d) + 3px); background: var(--ink); }
+#nav li:is(:first-child, :last-child) a:hover::before { background: #000; border-color: var(--ink); }
+#nav a[aria-current]::before { --d: 9px; background: var(--amber); }
+#nav li:is(:first-child, :last-child) a[aria-current]::before { --d: 10px; background: #000; border-color: var(--amber); }
+#nav a[aria-current]::after { width: 21px; height: 7px; border: 1px solid var(--amber); transform: translate(-50%, -50%) rotate(-16deg); clip-path: polygon(0 0, 24% 0, 24% 50%, 76% 50%, 76% 0, 100% 0, 100% 100%, 0 100%); }
+#site #nav a:focus-visible { outline-offset: -1px; }
+#nav span { position: absolute; right: calc(100% - 4px); top: 50%; transform: translateY(-50%); padding: 7px 10px 7px 22px; font-size: 14px; line-height: 1.2; font-weight: 500; white-space: nowrap; background: linear-gradient(90deg, #0000, #000 18px); opacity: 0; pointer-events: none; transition: opacity .3s; }
+#nav a:is(:hover, :focus-visible) span, #nav:not(:hover, :focus-within) .nav-said span { opacity: 1; transition-duration: .15s; }
+
+/* a long way is a cut through black, and not a rush through everything between */
+#nav-dip { position: absolute; z-index: 1; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .45s; }
+#nav-dip.nav-dark { opacity: 1; transition-duration: .18s; }
+
+#site .nav-skip { position: absolute; z-index: 5; left: max(4cqw, 20px); top: 12px; height: 40px; padding: 0 16px; display: flex; align-items: center; border-radius: 7px; background: var(--ink); color: #0c0b09; font-size: 15px; font-weight: 500; }
+#site .nav-skip:not(:focus) { transform: translateY(-80px); }
+#site header a.nav-link[aria-current] { color: var(--ink); }
+
+/* without scripts "Your turn" isn't there */
+.nojs #nav li:has([href="#play"]) { display: none; }
+
+/* there is a place for it only beside the wide layout */
+.tall #nav { display: none; }
+.tall header .nav-link { display: none; }
+@container site (max-width: 899px) or (max-height: 439px) { #nav { display: none; } #site header .nav-link { display: none; } }
+@media (prefers-reduced-motion: reduce) { #nav-dip, #nav, #nav * , #nav a::before { transition: none; } }
+@media (forced-colors: active) {
+  #nav > svg { stroke: GrayText; }
+  #nav a::before { background: LinkText; forced-color-adjust: none; }
+  #nav a[aria-current]::before { background: Highlight; }
+  #nav span { background: Canvas; }
+}

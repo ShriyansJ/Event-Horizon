@@ -1,0 +1,48 @@
+<section class="ch flow" id="questions" style="height:auto">
+      <h2>Fair questions</h2>
+      <div class="get-list">
+        <details id="get-warns"><summary><h3>Why does Windows warn about it?</h3></summary><div>
+          <p>The installer isn’t signed yet, and Windows warns about publishers it doesn’t know. If it says “Windows protected your PC”, choose More info, then Run anyway.</p>
+          <p>You don’t have to take our word for the file. This line in PowerShell works out its fingerprint:</p>
+          <p class="get-code"><code id="get-command">Get-FileHash "$HOME\Downloads\Event-Horizon-Setup.exe"</code></p>
+          <p>For version 1.2.0 it should give this. Capital letters make no difference.</p>
+          <p class="get-code"><code id="get-print">313e4d3c3146ce4126d8a6ba546d672ac1623f84de27367b7a7b175a0bce0089</code></p>
+          <p>GitHub lists the fingerprint of every version on <a href="https://github.com/ShriyansJ/Event-Horizon/releases">the releases page</a>.</p>
+        </div></details>
+        <details><summary><h3>Is it really free?</h3></summary><div>
+          <p>Yes. There is no paid version and no account. <a href="https://github.com/ShriyansJ/Event-Horizon">The code is open</a> under the MIT licence, so you may use it, change it and share it.</p>
+        </div></details>
+        <details><summary><h3>Can it delete something important?</h3></summary><div>
+          <p>Not by itself. It deletes only what you tell it to, and it refuses Windows’ own files and installed programs. Before anything goes that a program may still need, it asks you.</p>
+          <p>Your own files are yours to delete. They wait in the Recycle Bin, and anything too big for the bin goes only after you’ve agreed that it’s for good.</p>
+        </div></details>
+        <details><summary><h3>How do I get something back?</h3></summary><div>
+          <p>Press Undo straight after, or open Recently Deleted later and press Restore. It goes back to the folder it came from, and never over another file.</p>
+          <p>It’s the ordinary Windows Recycle Bin, so you can restore things from there too, until you empty it.</p>
+        </div></details>
+        <details><summary><h3>Does it send anything anywhere?</h3></summary><div>
+          <p>Nothing about you or your files. Once a day it asks GitHub whether there is a newer version, and you can turn that off in Settings. Scans, settings and history stay on your PC.</p>
+        </div></details>
+        <details><summary><h3>Does it work with several drives, or external ones?</h3></summary><div>
+          <p>Yes, with every drive in your PC or plugged into it. Network drives are left out, because nothing deleted there can be undone.</p>
+          <p>Where Windows has no Recycle Bin, as on many USB sticks, the app says so and asks before anything goes for good.</p>
+        </div></details>
+        <details><summary><h3>Do I need a good graphics card?</h3></summary><div>
+          <p>No separate card is needed. The black hole is drawn by the graphics your PC already has. If they can’t draw it, the app tells you, and everything else still works.</p>
+        </div></details>
+        <details><summary><h3>How do I remove it?</h3></summary><div>
+          <p>In Windows Settings, under Apps, like any other program. Its settings and saved scans go with it. Your own files stay exactly where they are.</p>
+        </div></details>
+      </div>
+    </section>
+
+    <section class="ch" id="end" data-land="1" style="--n:2.7"><div class="pin">
+      <div class="in" data-on="1.30 1.62 9 10">
+        <h2>Now see your own drive</h2>
+        <a class="btn" href="https://github.com/ShriyansJ/Event-Horizon/releases/latest/download/Event-Horizon-Setup.exe">Download for Windows</a>
+        <p class="get-what">Version 1.2.0, 36 MB. Free and open source.</p>
+        <p class="get-needs">64-bit Windows 10 or 11, no administrator rights.<br>It updates only when you ask it to.</p>
+        <p class="get-warn">Windows may warn that the installer isn’t signed yet. <a href="#get-warns">What to do then</a></p>
+        <div class="foot"><a href="https://github.com/ShriyansJ/Event-Horizon">Source code</a><a href="https://github.com/ShriyansJ/Event-Horizon/releases">Release notes</a><a href="https://github.com/ShriyansJ/Event-Horizon/blob/main/LICENSE">MIT licence</a></div>
+      </div>
+    </div></section>

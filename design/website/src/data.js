@@ -5,7 +5,7 @@ import { CATS, RINGS, ringOf } from '@app/model';
 
 const [GAMES, VIDEO, APPS, IMAGE, ZIP, DOC, OTHER] = [0, 1, 2, 3, 4, 5, 6], ME = 'C:\\Users\\You\\';
 let last = 0;
-/** a: where in its orbit it is, in degrees. 90 is nearest to you, 0 is to the right. few: also there when the screen is small. */
+/** a: where in its orbit it is, in degrees. 90 is nearest to you, 0 is to the right. few: also there when the screen is small. turn: there too, but only in "Your turn", so that there is enough to throw in. false: makes room for them. */
 const thing = (name, dir, cat, gb, days, a, more = {}) => {
   const ring = Math.max(0, ringOf(days));
   return { id: ++last, gb, days, ring, r: RINGS[ring].r, a: a * Math.PI / 180, few: false,
@@ -14,10 +14,10 @@ const thing = (name, dir, cat, gb, days, a, more = {}) => {
 };
 
 export const drive = [
-  thing('Starfall', 'C:\\Games\\', GAMES, 61.4, 3, 88, { few: true }), thing('Deep Harbour', 'C:\\Games\\', GAMES, 38.2, 410, 22, { few: true }), thing('Rally Nights', 'C:\\Games\\', GAMES, 23.7, 860, 236, { few: true }),
-  thing('Holiday films', ME + 'Videos\\', VIDEO, 41.3, 480, 335, { few: true }), thing('Screen recordings', ME + 'Videos\\', VIDEO, 12.8, 64, 288), thing('Raw clips', ME + 'Videos\\', VIDEO, 8.9, 790, 196),
-  thing('Photos 2024', ME + 'Pictures\\', IMAGE, 22.6, 520, 130, { few: true }), thing('Photos 2026', ME + 'Pictures\\', IMAGE, 14.1, 2, 105),
-  thing('Old laptop.zip', ME + 'Downloads\\', ZIP, 9.7, 1240, 111, { few: true }), thing('University', ME + 'Documents\\', DOC, 6.2, 900, 312),
+  thing('Starfall', 'C:\\Games\\', GAMES, 61.4, 3, 88, { few: true }), thing('Deep Harbour', 'C:\\Games\\', GAMES, 38.2, 410, 22, { few: true, turn: false }), thing('Rally Nights', 'C:\\Games\\', GAMES, 23.7, 860, 236, { few: true, turn: false }),
+  thing('Holiday films', ME + 'Videos\\', VIDEO, 41.3, 480, 335, { few: true }), thing('Screen recordings', ME + 'Videos\\', VIDEO, 12.8, 64, 288, { turn: true }), thing('Raw clips', ME + 'Videos\\', VIDEO, 8.9, 790, 196, { turn: true }),
+  thing('Photos 2024', ME + 'Pictures\\', IMAGE, 22.6, 520, 130, { few: true }), thing('Photos 2026', ME + 'Pictures\\', IMAGE, 14.1, 2, 105, { turn: true }),
+  thing('Old laptop.zip', ME + 'Downloads\\', ZIP, 9.7, 1240, 111, { few: true }), thing('University', ME + 'Documents\\', DOC, 6.2, 900, 312, { turn: true }),
   thing('Photo Studio', 'C:\\Program Files\\', APPS, 9.4, 21, 56, { few: true }), thing('Code Workshop', 'C:\\Program Files\\', APPS, 7.6, 1, 309),
   thing('Windows', 'C:\\', OTHER, 34.8, 0, 222, { few: true }), thing('Temporary files', ME + 'AppData\\Local\\', OTHER, 9.2, 0, 254),
   thing('412 smaller items', '', OTHER, 18.3, 12, 32, { w: { group: true } }),

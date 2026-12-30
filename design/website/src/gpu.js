@@ -7,7 +7,7 @@ export function makeGpu(screen) {
   const gl = screen.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   // without a graphics card of its own a computer would draw this far too slowly, so the page shows a picture instead
   const info = gl?.getExtension('WEBGL_debug_renderer_info'), card = gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : '';
-  if (!gl || !gl.getExtension('EXT_color_buffer_float') || /swiftshader|llvmpipe|softpipe|basic render/i.test(card)) return null;
+  if (!gl || gl.isContextLost() || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')) || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096 || /swiftshader|llvmpipe|softpipe|basic render/i.test(card)) return null;
   const parallel = gl.getExtension('KHR_parallel_shader_compile'), all = [];
 
   const program = (fragment, vertex = Sh.VS) => {
@@ -74,6 +74,8 @@ export function makeGpu(screen) {
 
   const done = list => !parallel || list.every(q => gl.getProgramParameter(q.p, parallel.COMPLETION_STATUS_KHR));
   g.holeReady = () => done(hole); g.allReady = () => done(all);
+  /** A shader this card can't make. Only worth asking once they are ready. */
+  g.broken = every => { const bad = (every ? all : hole).find(q => !gl.getProgramParameter(q.p, gl.LINK_STATUS)); if (bad && !gl.isContextLost()) console.warn('The film needs a shader this graphics card can’t make', gl.getProgramInfoLog(bad.p)); return !!bad; };
 
   /** The gas is drawn once, far finer than the screen, and after that only looked up. */
   g.bake = () => {

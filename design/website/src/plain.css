@@ -1,0 +1,33 @@
+
+/* ---------- without a graphics card: pictures of the film (plain.js) ---------- */
+.plain :is(#drop, #pointer) { display: none; }
+/* a card that came back has the film again */
+#site:not(.plain) #plain { display: none; }
+#site:not(.plain) #win { opacity: 1 !important; background-image: none !important; }
+#plain { position: absolute; inset: 0; }
+#plain > div { position: absolute; inset: 0; overflow: hidden; background: #000; opacity: 0; visibility: hidden; }
+#plain i { --w: min(100cqw, 190cqh); --at: .46; position: absolute; left: calc((100cqw - var(--w)) / 2); top: calc(var(--at) * (100cqh - var(--w) / 1.6)); width: var(--w); aspect-ratio: 1.6; background: center / 100% 100% no-repeat; opacity: 0; transition: opacity .4s; }
+#plain i.plain-in { opacity: 1; }
+#plain :is(.plain-now, .plain-time) i { --at: .1; }
+#plain .plain-end i, .tall #plain .plain-end i { inset: 0; width: auto; height: auto; aspect-ratio: auto; background-size: cover; transform: none; }
+.tall #plain i { left: 50%; top: 0; width: auto; height: min(62cqh, 134.1cqw); aspect-ratio: 390 / 523; transform: translateX(-50%); }
+.plain #win { background: #000 232px 0 / 1208px 880px no-repeat; }
+.plain #win .tabs i { transform: none; width: 54px; }
+.plain #win .tabs span:nth-child(2) { color: var(--ink); }
+.plain #win .tabs span:nth-child(3) { color: var(--mute); }
+
+#still { background: center / 100% 100% no-repeat; }
+
+/* ---------- without scripts: the same chapters, each one screen high ----------
+   build.mjs adds the narrow layout, and the pictures for browsers that have scripts turned off. film.js takes the class away first of all. */
+.nojs .ch { --n: 1 !important; }
+.nojs .ch:not(#hero) { background: #000; }
+.nojs .ch:not(.flow) { height: auto; content-visibility: auto; contain-intrinsic-size: auto 100cqh; }
+.nojs .pin { position: relative; height: auto; min-height: 100cqh; padding-bottom: 24px; }
+.nojs :is(#play, #discs, #drag .txt + .txt) { display: none; }
+.nojs header { --cover: .9; }
+/* everything on the list is ticked, as at the end of the chapter */
+.nojs #list li::before { border-color: var(--amber); background: var(--amber) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4.6 9.3l3 3 5.8-6.4' fill='none' stroke='%231a1208' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.nojs #mark { left: 0; }
+/* if the script never comes, the hole does after a while */
+.nojs #still { animation: plain-in .9s 4s forwards; }
